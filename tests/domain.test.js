@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { parseId, compareSinglets, rangeToAdd, status, label } from '../src/domain/singlets.js'
-import { parseRoster, normalizeName, sortRows, matches, dedupeAgainst, compareWeight, lastFirst } from '../src/domain/roster.js'
+import { parseId, compareSinglets, rangeToAdd, status, label, normalizeSize } from '../src/domain/singlets.js'
+import { parseRoster, normalizeName, sortRows, matches, dedupeAgainst, lastFirst } from '../src/domain/roster.js'
 
 describe('singlet ids', () => {
   it('parses loose input', () => {
@@ -31,23 +31,23 @@ describe('singlet ids', () => {
 })
 
 describe('roster paste', () => {
-  it('reads names, weights and grades', () => {
-    const { rows, skipped } = parseRoster('Name\tWeight\tGrade\nJake Smith\t126\t11\nSmith, Anna, 106, 9\n\nLi, Bo\nTom Brown, HWT\nCal Ray, Fr\n123')
+  it('reads names and sizes', () => {
+    const { rows, skipped } = parseRoster('Jake Smith, M\nSmith, Anna, xl\n\nLi, Bo\nTom Brown, medium\nCal Ray\t2xl\n123')
     expect(rows).toEqual([
-      { name: 'Jake Smith', weight: '126', grade: '11' },
-      { name: 'Anna Smith', weight: '106', grade: '9' },
-      { name: 'Bo Li', weight: null, grade: null },
-      { name: 'Tom Brown', weight: 'HWT', grade: null },
-      { name: 'Cal Ray', weight: null, grade: 'Fr' },
+      { name: 'Jake Smith', size: 'M' },
+      { name: 'Anna Smith', size: 'XL' },
+      { name: 'Bo Li', size: null },
+      { name: 'Tom Brown', size: 'M' },
+      { name: 'Cal Ray', size: '2XL' },
     ])
     expect(skipped).toEqual(['123'])
   })
 
   it('uses a header row to map spreadsheet columns', () => {
-    const { rows } = parseRoster('Last\tFirst\tWt\tGrade\nSmith\tJake\t126\t11\nLi\tBo\t\t9')
+    const { rows } = parseRoster('Last\tFirst\tWeight\tSize\nSmith\tJake\t126\tS\nLi\tBo\t132\t')
     expect(rows).toEqual([
-      { name: 'Jake Smith', weight: '126', grade: '11' },
-      { name: 'Bo Li', weight: null, grade: '9' },
+      { name: 'Jake Smith', size: 'S' },
+      { name: 'Bo Li', size: null },
     ])
   })
 
@@ -64,30 +64,36 @@ describe('roster paste', () => {
 })
 
 describe('sorting and search', () => {
-  const row = (name, weight, ...ids) => ({ wrestler: { name, weight }, singlets: ids.map(parseId) })
-  const rows = [row('Zed Adams', '126', 'W1'), row('Al Young', '106', 'R12'), row('Bo Cole', 'HWT'), row('Cy Cole', '113', 'R2')]
+  const row = (name, size, ...ids) => ({ wrestler: { name, size }, singlets: ids.map(parseId) })
+  const rows = [row('Zed Adams', 'L', 'W1', 'B9'), row('Al Young', 'S', 'R12'), row('Bo Cole', null), row('Cy Cole', 'XS', 'R2', 'B3')]
   const names = (list) => list.map((r) => r.wrestler.name)
 
-  it('sorts by last name, first name, weight and singlet', () => {
+  it('sorts by last name, first name and size', () => {
     expect(names(sortRows(rows, 'last'))).toEqual(['Zed Adams', 'Bo Cole', 'Cy Cole', 'Al Young'])
     expect(names(sortRows(rows, 'first'))).toEqual(['Al Young', 'Bo Cole', 'Cy Cole', 'Zed Adams'])
-    expect(names(sortRows(rows, 'weight'))).toEqual(['Al Young', 'Cy Cole', 'Zed Adams', 'Bo Cole'])
-    expect(names(sortRows(rows, 'singlet'))).toEqual(['Cy Cole', 'Al Young', 'Zed Adams', 'Bo Cole'])
+    expect(names(sortRows(rows, 'size'))).toEqual(['Cy Cole', 'Al Young', 'Zed Adams', 'Bo Cole'])
   })
 
-  it('orders weights numerically with text after', () => {
-    expect(['HWT', '', '113', '106'].sort(compareWeight)).toEqual(['106', '113', 'HWT', ''])
+  it('sorts by a singlet color in rack order, people without one last', () => {
+    expect(names(sortRows(rows, 'R'))).toEqual(['Cy Cole', 'Al Young', 'Zed Adams', 'Bo Cole'])
+    expect(names(sortRows(rows, 'B'))).toEqual(['Cy Cole', 'Zed Adams', 'Bo Cole', 'Al Young'])
+    expect(names(sortRows(rows, 'W'))).toEqual(['Zed Adams', 'Bo Cole', 'Cy Cole', 'Al Young'])
   })
 
-  it('matches name parts, weights and singlet ids', () => {
-    const r = row('Jake Smith', '126', 'R12')
+  it('normalizes sizes', () => {
+    expect(['m', 'Medium', 'xxl', '2xl', 'huge', ''].map(normalizeSize)).toEqual(['M', 'M', '2XL', '2XL', null, null])
+  })
+
+  it('matches name parts, singlet ids and bare numbers', () => {
+    const r = row('Jake Smith', 'M', 'R12')
     expect(matches(r, 'jak')).toBe(true)
     expect(matches(r, 'smi')).toBe(true)
     expect(matches(r, 'jake s')).toBe(true)
     expect(matches(r, 'ake')).toBe(true)
     expect(matches(r, 'r12')).toBe(true)
     expect(matches(r, 'R 1')).toBe(false)
-    expect(matches(r, '126')).toBe(true)
+    expect(matches(r, '12')).toBe(true)
+    expect(matches(r, '1')).toBe(false)
     expect(matches(r, 'tom')).toBe(false)
   })
 })

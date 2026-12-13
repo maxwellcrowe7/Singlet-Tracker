@@ -14,7 +14,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
       <div class="sheet" :class="{ wide }" role="dialog" aria-modal="true" :aria-label="title">
         <header class="sheet-head">
           <slot name="title"><h2>{{ title }}</h2></slot>
-          <button class="ghost close" aria-label="Close" @click="emit('close')">×</button>
+          <button class="ghost close" aria-label="Close" @click="emit('close')">Close</button>
         </header>
         <div class="sheet-body"><slot /></div>
       </div>
@@ -23,15 +23,15 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 </template>
 
 <style scoped>
-.scrim { position: fixed; inset: 0; z-index: 50; background: rgb(7 11 20 / 0.5); display: grid; place-items: start center; padding: 6vh 1rem 1rem; overflow-y: auto; }
-.sheet { width: 100%; max-width: 480px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-2); border-top: 4px solid var(--accent); }
-.sheet.wide { max-width: 640px; }
-.sheet-head { display: flex; align-items: center; gap: 0.75rem; padding: 1rem 1rem 0 1.25rem; }
+.scrim { position: fixed; inset: 0; z-index: 50; background: rgb(20 20 20 / 0.45); display: grid; place-items: start center; padding: 6vh 1rem 1rem; overflow-y: auto; }
+.sheet { width: 100%; max-width: 500px; background: var(--bg); border: 1px solid var(--ink); border-radius: var(--radius); }
+.sheet.wide { max-width: 660px; }
+.sheet-head { display: flex; align-items: center; gap: 0.75rem; padding: 0.7rem 0.7rem 0.7rem 1.1rem; border-bottom: 1px solid var(--rule); background: var(--paper-2); }
 .sheet-head :deep(h2) { flex: 1; }
-.close { font-size: 1.5rem; padding: 0.1rem 0.55rem; line-height: 1; }
-.sheet-body { padding: 0.9rem 1.25rem 1.25rem; }
+.close { font-size: 0.87rem; }
+.sheet-body { padding: 1rem 1.1rem 1.1rem; }
 @media (max-width: 720px) {
   .scrim { padding: 0; place-items: end stretch; }
-  .sheet { max-width: none; border-radius: var(--radius) var(--radius) 0 0; max-height: 92vh; overflow-y: auto; padding-bottom: env(safe-area-inset-bottom); }
+  .sheet { max-width: none; border-width: 1px 0 0; max-height: 92vh; overflow-y: auto; padding-bottom: env(safe-area-inset-bottom); }
 }
 </style>

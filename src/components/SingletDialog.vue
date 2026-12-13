@@ -35,12 +35,12 @@ const detailsDirty = computed(() => (size.value || null) !== (singlet.value?.siz
 
 function toggle() {
   const s = singlet.value
-  setOut([s], !s.is_out, `${label(s)} ${s.is_out ? 'returned' : `handed out to ${owner.value?.name}`}`)
+  setOut([s], !s.is_out, `${label(s)} ${s.is_out ? 'checked in' : `checked out to ${owner.value?.name}`}`)
 }
 
 async function unassign() {
   const s = singlet.value
-  if (s.is_out && !confirm(`${label(s)} is still out with ${owner.value?.name}. Mark it returned and unassign it?`)) return
+  if (s.is_out && !confirm(`${label(s)} is still out with ${owner.value?.name}. Check it in and unassign it?`)) return
   await act((api) => api.updateSinglets([s.id], { wrestler_id: null }))
   toast(`${label(s)} unassigned`)
 }
@@ -51,7 +51,7 @@ const q = ref('')
 const found = computed(() => sortRows(rows.value.filter((r) => matches(r, q.value)), 'last').slice(0, 30))
 async function assignTo(w) {
   const s = singlet.value
-  if (s.is_out && !confirm(`${label(s)} is out with ${owner.value?.name}. Mark it returned and move it to ${w.name}?`)) return
+  if (s.is_out && !confirm(`${label(s)} is out with ${owner.value?.name}. Check it in and move it to ${w.name}?`)) return
   await act((api) => api.updateSinglets([s.id], { wrestler_id: w.id }))
   toast(`${label(s)} assigned to ${w.name}`)
   picking.value = false
@@ -88,7 +88,7 @@ const history = computed(() => state.log.filter((l) => l.singlet_id === props.si
     </template>
 
     <div class="row actions">
-      <button v-if="owner" class="primary" @click="toggle">{{ singlet.is_out ? 'Mark returned' : `Hand out to ${owner.name.split(' ')[0]}` }}</button>
+      <button v-if="owner" class="primary" @click="toggle">{{ singlet.is_out ? 'Check in' : `Check out to ${owner.name.split(' ')[0]}` }}</button>
       <button :class="owner ? '' : 'primary'" @click="picking = !picking">{{ owner ? 'Reassign' : 'Assign to a wrestler' }}</button>
       <button v-if="owner" class="ghost" @click="unassign">Unassign</button>
     </div>
@@ -99,7 +99,7 @@ const history = computed(() => state.log.filter((l) => l.singlet_id === props.si
         <li v-for="r in found" :key="r.wrestler.id">
           <button class="pick" :disabled="r.wrestler.id === singlet.wrestler_id" @click="assignTo(r.wrestler)">
             <span class="nm">{{ r.wrestler.name }}</span>
-            <span class="muted wt">{{ r.wrestler.weight }}</span>
+            <span class="muted wt mono">{{ r.wrestler.size }}</span>
             <span class="has">
               <SingletChip v-for="s in r.singlets" :key="s.id" :singlet="s" tag="span" :show-size="false" />
             </span>
@@ -147,17 +147,17 @@ const history = computed(() => state.log.filter((l) => l.singlet_id === props.si
 .where { font-weight: 600; margin-top: 0.15rem; }
 .where .link { font-size: 1rem; }
 .actions { margin-bottom: 1rem; }
-.picker { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0.6rem; margin-bottom: 1rem; background: var(--surface-2); }
+.picker { border: 1px solid var(--rule); border-radius: var(--radius); padding: 0.6rem; margin-bottom: 1rem; background: var(--paper-2); }
 .picker input { width: 100%; margin-bottom: 0.4rem; }
 .picker ul { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; }
 .pick { width: 100%; justify-content: flex-start; border: 0; background: none; padding: 0.4rem 0.4rem; border-radius: 5px; font-weight: 500; }
-.pick:hover:not(:disabled) { background: var(--surface); }
+.pick:hover:not(:disabled) { background: var(--bg); }
 .pick .nm { font-weight: 600; }
 .pick .wt { font-size: 0.85rem; }
 .has { margin-left: auto; display: flex; gap: 0.25rem; }
-.has :deep(.chip) { min-width: 0; font-size: 0.85rem; padding: 0.05rem 0.35rem; border-width: 1.5px; }
-.details { padding-top: 1rem; border-top: 1px solid var(--line); }
-.history { margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.has :deep(.stag) { min-width: 0; font-size: 0.85rem; padding: 0.05rem 0.35rem; border-width: 1.5px; }
+.details { padding-top: 1rem; border-top: 1px solid var(--rule); }
+.history { margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid var(--rule); }
 .history h3 { margin-bottom: 0.5rem; }
 .history ul { list-style: none; margin: 0; padding: 0; font-size: 0.9rem; }
 .history li { display: flex; gap: 0.75rem; padding: 0.2rem 0; }

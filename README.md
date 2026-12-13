@@ -6,14 +6,18 @@ Vue 3 + Vite, Supabase backend, hosted on GitHub Pages (same setup as March Matn
 
 ## Screens
 
-- **Hand out**: compact one-line rows (two columns on a laptop). Search by name, weight or singlet ID.
-  Sort by last name, first name, weight or singlet. Outlined singlet = on the rack, filled with a check = handed out.
-  Tap a singlet to switch it (with Undo). One search match shows big, with *Hand out all*.
-- **Rack**: every singlet in rack order (Red, Black, White, then number), with who has it. Add singlets by range.
-- **Roster**: sortable table. *Paste roster* takes lines copied from Matboss or a spreadsheet.
-- **Manage**: coaching staff list, recent activity, end-of-season reset.
+The look is modeled on an equipment checkout tool (Snipe-IT's asset list) and a paper sign-out sheet:
+one dense table, hairline rules, square corners, red/black/white only.
 
-Singlet IDs are a color letter (R, B, W) plus a number. Size is optional.
+- **Sign-out sheet** (home): one row per wrestler with their size and a column each for Red, Black and White.
+  Tap a number to check that singlet out (it turns black) or back in, with Undo. Tap a column head to sort:
+  name, size, or a color in rack order. Search by name, singlet ID (`R12`) or bare number (`12`).
+  Add wrestlers one at a time or paste a roster from Matboss or a spreadsheet.
+- **Rack**: one numbered list per color with size and who it's assigned to. Add singlets by range.
+- **Settings**: coaching staff list, recent activity, end-of-season reset.
+
+Singlet IDs are a color letter (R, B, W) plus a number. Size is optional on both wrestlers and singlets;
+a singlet whose size doesn't match its wrestler shows that size in red on the sheet.
 
 ## Run it
 

@@ -20,8 +20,7 @@ function sample() {
   const wrestlers = FIRST.map((f, i) => ({
     id: uid(),
     name: `${f} ${LAST[i]}`,
-    weight: WEIGHTS[i % WEIGHTS.length],
-    grade: String(9 + (i % 4)),
+    size: SIZES_BY_WEIGHT[WEIGHTS[i % WEIGHTS.length]],
     notes: null,
     created_at: now(),
   }))
@@ -35,8 +34,8 @@ function sample() {
   const pool = (color) => singlets.filter((s) => s.color === color && !s.wrestler_id)
   wrestlers.forEach((w, i) => {
     if (i % 9 === 8) return
-    const size = SIZES_BY_WEIGHT[w.weight]
-    for (const color of i % 5 === 4 ? ['R'] : ['R', 'B']) {
+    const size = w.size
+    for (const color of i % 5 === 4 ? ['R'] : i % 4 === 0 ? ['R', 'B', 'W'] : ['R', 'B']) {
       const s = pool(color).find((x) => x.size === size) ?? pool(color)[0]
       if (!s) continue
       s.wrestler_id = w.id
@@ -90,7 +89,7 @@ export function createDemoApi() {
     },
 
     async addWrestlers(rows) {
-      const added = rows.map((r) => ({ id: uid(), weight: null, grade: null, notes: null, created_at: now(), ...r }))
+      const added = rows.map((r) => ({ id: uid(), size: null, notes: null, created_at: now(), ...r }))
       db.wrestlers.push(...added)
       save()
       return copy(added)

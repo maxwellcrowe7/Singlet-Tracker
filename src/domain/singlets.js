@@ -25,6 +25,15 @@ export function compareSinglets(a, b) {
   return COLOR_CODES.indexOf(a.color) - COLOR_CODES.indexOf(b.color) || a.number - b.number
 }
 
+// "m", "Medium", "xxl", "2xl" → "M", "M", "2XL", "2XL". Anything that isn't a size → null.
+const SIZE_WORDS = { SMALL: 'S', MEDIUM: 'M', MED: 'M', LARGE: 'L', XXL: '2XL', XXXL: '3XL', 'X-LARGE': 'XL', 'YOUTH S': 'YS', 'YOUTH M': 'YM', 'YOUTH L': 'YL' }
+export function normalizeSize(text) {
+  const t = String(text ?? '').trim().toUpperCase().replace(/\s+/g, ' ')
+  if (!t) return null
+  const s = SIZE_WORDS[t] ?? t
+  return SIZES.includes(s) ? s : null
+}
+
 export function sizeRank(size) {
   const i = SIZES.indexOf(String(size ?? '').toUpperCase())
   return i === -1 ? SIZES.length : i

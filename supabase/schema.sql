@@ -17,11 +17,12 @@ $$;
 create table if not exists public.singlet_wrestlers (
   id uuid primary key default gen_random_uuid(),
   name text not null check (length(trim(name)) between 1 and 80),
-  weight text,
-  grade text,
+  size text,
   notes text,
   created_at timestamptz not null default now()
 );
+-- Wrestler's current size. (Added after the first version of this file; safe on either.)
+alter table public.singlet_wrestlers add column if not exists size text;
 
 -- ---------- singlets ----------
 create table if not exists public.singlet_singlets (

@@ -13,8 +13,8 @@ export function when(iso) {
 }
 
 export const ACTION_TEXT = {
-  out: 'Handed out to',
-  in: 'Returned by',
+  out: 'Checked out to',
+  in: 'Checked in from',
   assigned: 'Assigned to',
   unassigned: 'Unassigned from',
 }

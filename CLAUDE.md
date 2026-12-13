@@ -4,7 +4,7 @@ Guidance for Claude Code when working in this repository.
 
 ## What this is
 
-Singlet Tracker: hand out and track a wrestling team's singlets. Vue 3 + Vue Router (hash routing) built with Vite, data in Supabase, deployed to GitHub Pages by a GitHub Action. Modeled on ~/Desktop/March Matness (same look and file layout).
+Singlet Tracker: hand out and track a wrestling team's singlets. Vue 3 + Vue Router (hash routing) built with Vite, data in Supabase, deployed to GitHub Pages by a GitHub Action. Code layout follows ~/Desktop/March Matness. Visual style is deliberately different: a plain checkout-sheet look (modeled on Snipe-IT's asset list), light theme, red/black/white only, square corners, no cards, pills, shadows or color bars. Keep it that way.
 
 ## Commands
 
@@ -19,9 +19,10 @@ Singlet Tracker: hand out and track a wrestling team's singlets. Vue 3 + Vue Rou
 
 ## Layout
 
-- `src/domain/`: pure logic, no Vue or Supabase. `singlets.js` (IDs like R12, rack order, ranges), `roster.js` (name handling, pasted rosters, sorting, search). Covered by `tests/domain.test.js`.
+- `src/domain/`: pure logic, no Vue or Supabase. `singlets.js` (IDs like R12, rack order, ranges), `roster.js` (name handling, pasted rosters, sorting incl. by R/B/W number, search). Covered by `tests/domain.test.js`.
 - `src/data/`: `store.js` (shared reactive state, `act()` runs a change then reloads, `setOut()` with Undo), `supabaseApi.js` and `demoApi.js` with the same interface. Keep them in step.
-- `src/views/`: Hand out (`/`), Rack, Roster, Manage. `src/components/`: chips, dialogs, toast.
+- `src/views/`: Sign-out sheet (`/`, `SheetView.vue`), Rack, Settings (`ManageView.vue`). `src/components/`: singlet tag, dialogs, toast.
+- Wrestlers have name, size and notes only (no weight or grade; the user asked for that).
 
 ## Supabase
 

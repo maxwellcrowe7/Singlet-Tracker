@@ -2,9 +2,8 @@ import { createApp } from 'vue'
 import { createRouter, createWebHashHistory } from 'vue-router'
 import App from './App.vue'
 import LoginView from './views/LoginView.vue'
-import HandOutView from './views/HandOutView.vue'
+import SheetView from './views/SheetView.vue'
 import RackView from './views/RackView.vue'
-import RosterView from './views/RosterView.vue'
 import ManageView from './views/ManageView.vue'
 import { state } from './data/store.js'
 import { restoreSession } from './data/session.js'
@@ -15,9 +14,8 @@ const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     { path: '/login', component: LoginView },
-    { path: '/', component: HandOutView },
+    { path: '/', component: SheetView },
     { path: '/rack', component: RackView },
-    { path: '/roster', component: RosterView },
     { path: '/manage', component: ManageView },
     { path: '/:rest(.*)*', redirect: '/' },
   ],

@@ -7,34 +7,33 @@ import { state, act, setOut, toast, singletsByWrestler, wrestlerById } from '../
 import { COLORS, SIZES, label, parseId, compareSinglets, sizeRank } from '../domain/singlets.js'
 import { normalizeName } from '../domain/roster.js'
 
-const props = defineProps({ wrestlerId: { type: String, default: null } })
+const props = defineProps({ wrestlerId: { type: String, default: null }, color: { type: String, default: null } })
 const emit = defineEmits(['close'])
 
 const wrestler = computed(() => (props.wrestlerId ? wrestlerById.value.get(props.wrestlerId) : null))
 const isNew = computed(() => !props.wrestlerId)
 // Another coach deleted them: close.
 watch(wrestler, (w) => !isNew.value && !w && emit('close'))
-const form = ref({ name: '', weight: '', grade: '', notes: '' })
+const form = ref({ name: '', size: '', notes: '' })
 watch(
   () => props.wrestlerId,
   () => {
     const w = wrestler.value
-    form.value = { name: w?.name ?? '', weight: w?.weight ?? '', grade: w?.grade ?? '', notes: w?.notes ?? '' }
+    form.value = { name: w?.name ?? '', size: w?.size ?? '', notes: w?.notes ?? '' }
   },
   { immediate: true },
 )
 const dirty = computed(() => {
   const w = wrestler.value
   if (!w) return Boolean(form.value.name.trim())
-  return ['name', 'weight', 'grade', 'notes'].some((k) => (form.value[k] ?? '').trim() !== (w[k] ?? ''))
+  return ['name', 'size', 'notes'].some((k) => (form.value[k] ?? '').trim() !== (w[k] ?? ''))
 })
 
 const busy = ref(false)
 async function save() {
   const patch = {
     name: normalizeName(form.value.name),
-    weight: form.value.weight.trim() || null,
-    grade: form.value.grade.trim() || null,
+    size: form.value.size || null,
     notes: form.value.notes.trim() || null,
   }
   if (!patch.name) return
@@ -67,11 +66,11 @@ async function remove() {
 const mine = computed(() => singletsByWrestler.value.get(props.wrestlerId) ?? [])
 
 function toggle(s) {
-  setOut([s], !s.is_out, `${label(s)} ${s.is_out ? 'returned' : 'handed out'}`)
+  setOut([s], !s.is_out, `${label(s)} ${s.is_out ? 'checked in' : 'checked out'}`)
 }
 
 async function unassign(s) {
-  if (s.is_out && !confirm(`${label(s)} is still out with ${wrestler.value.name}. Mark it returned and unassign it?`)) return
+  if (s.is_out && !confirm(`${label(s)} is still out with ${wrestler.value.name}. Check it in and unassign it?`)) return
   await act((api) => api.updateSinglets([s.id], { wrestler_id: null }))
   toast(`${label(s)} unassigned`)
 }
@@ -108,11 +107,11 @@ const pickSize = ref('')
 watch(
   () => props.wrestlerId,
   () => {
-    pickSize.value = mine.value.find((s) => s.size)?.size ?? ''
+    pickSize.value = wrestler.value?.size ?? mine.value.find((s) => s.size)?.size ?? ''
     // Start on a color they don't have yet that still has free singlets.
     const has = new Set(mine.value.map((s) => s.color))
     const free = (c) => state.singlets.some((s) => !s.wrestler_id && s.color === c)
-    pickColor.value = COLORS.map((c) => c.code).find((c) => !has.has(c) && free(c)) ?? COLORS.map((c) => c.code).find(free) ?? 'R'
+    pickColor.value = props.color ?? COLORS.map((c) => c.code).find((c) => !has.has(c) && free(c)) ?? COLORS.map((c) => c.code).find(free) ?? 'R'
   },
   { immediate: true },
 )
@@ -132,15 +131,12 @@ const freeCount = (code) => state.singlets.filter((s) => !s.wrestler_id && s.col
         <label for="w-name">Name</label>
         <input id="w-name" v-model="form.name" maxlength="80" required :autofocus="isNew" placeholder="First Last" />
       </div>
-      <div class="two">
-        <div class="field">
-          <label for="w-weight">Weight</label>
-          <input id="w-weight" v-model="form.weight" maxlength="10" placeholder="e.g. 126" />
-        </div>
-        <div class="field">
-          <label for="w-grade">Grade</label>
-          <input id="w-grade" v-model="form.grade" maxlength="10" placeholder="e.g. 11" />
-        </div>
+      <div class="field">
+        <label for="w-size">Size</label>
+        <select id="w-size" v-model="form.size">
+          <option value="">Not set</option>
+          <option v-for="z in SIZES" :key="z" :value="z">{{ z }}</option>
+        </select>
       </div>
       <div class="field">
         <label for="w-notes">Notes</label>
@@ -159,9 +155,9 @@ const freeCount = (code) => state.singlets.filter((s) => !s.wrestler_id && s.col
       <ul v-else class="mine">
         <li v-for="s in mine" :key="s.id">
           <SingletChip :singlet="s" @click="toggle(s)" />
-          <span class="state">{{ s.is_out ? 'Handed out' : 'On the rack' }}</span>
+          <span class="state">{{ s.is_out ? 'Out' : 'On the rack' }}</span>
           <span class="spacer" />
-          <button class="small" @click="toggle(s)">{{ s.is_out ? 'Mark returned' : 'Hand out' }}</button>
+          <button class="small" @click="toggle(s)">{{ s.is_out ? 'Check in' : 'Check out' }}</button>
           <button class="ghost small" @click="unassign(s)">Unassign</button>
         </li>
       </ul>
@@ -174,15 +170,15 @@ const freeCount = (code) => state.singlets.filter((s) => !s.wrestler_id && s.col
       <p v-if="typedNote" class="hint">{{ typedNote }}</p>
 
       <div class="pickbar">
-        <div class="seg">
-          <button v-for="c in COLORS" :key="c.code" type="button" :class="{ on: pickColor === c.code }" @click="pickColor = c.code">{{ c.name }} <span class="n">{{ freeCount(c.code) }}</span></button>
+        <div class="tabs">
+          <button v-for="c in COLORS" :key="c.code" type="button" :class="{ on: pickColor === c.code }" @click="pickColor = c.code"><span class="sw" :class="c.code" /> {{ c.name }}<span class="n">{{ freeCount(c.code) }}</span></button>
         </div>
         <select v-model="pickSize" aria-label="Size">
           <option value="">Any size</option>
           <option v-for="z in sizesInUse.length ? sizesInUse : SIZES" :key="z" :value="z">Size {{ z }}</option>
         </select>
       </div>
-      <p class="hint">Unassigned on the rack. Tap one to assign it.</p>
+      <p class="hint">Free on the rack{{ pickSize ? ` in size ${pickSize}` : '' }}. Tap one to assign it.</p>
       <div v-if="free.length" class="free">
         <SingletChip v-for="s in free" :key="s.id" :singlet="s" @click="assign(s)" />
       </div>
@@ -192,18 +188,17 @@ const freeCount = (code) => state.singlets.filter((s) => !s.wrestler_id && s.col
 </template>
 
 <style scoped>
-.singlets { margin-top: 1.4rem; padding-top: 1.1rem; border-top: 1px solid var(--line); }
+.singlets { margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid var(--ink); }
 h3 { margin-bottom: 0.6rem; }
 h3.sub { margin-top: 1.25rem; }
 .mine { list-style: none; margin: 0; padding: 0; }
-.mine li { display: flex; align-items: center; gap: 0.6rem; padding: 0.4rem 0; border-bottom: 1px solid var(--line); }
+.mine li { display: flex; align-items: center; gap: 0.6rem; padding: 0.4rem 0; border-bottom: 1px solid var(--rule); }
 .mine li:last-child { border-bottom: 0; }
 .state { font-size: 0.88rem; color: var(--muted); }
 .typed input { flex: 1; min-width: 0; text-transform: uppercase; }
 .typed input::placeholder { text-transform: none; }
 .pickbar { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; margin-top: 0.9rem; }
 .pickbar select { padding: 0.35rem 0.5rem; }
-.n { font-size: 0.78em; opacity: 0.7; margin-left: 0.15rem; }
-.free { display: flex; flex-wrap: wrap; gap: 0.4rem; max-height: 200px; overflow-y: auto; padding: 2px; }
+.free { display: flex; flex-wrap: wrap; gap: 0.35rem; max-height: 200px; overflow-y: auto; padding: 2px; }
 .none { font-style: italic; }
 </style>

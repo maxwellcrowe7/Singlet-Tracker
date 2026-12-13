@@ -1,6 +1,6 @@
 // Wrestler names, sorting, pasted rosters and search. Pure helpers only.
 
-import { parseId, compareSinglets } from './singlets.js'
+import { parseId, normalizeSize, sizeRank, COLOR_CODES } from './singlets.js'
 
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim()
 
@@ -23,32 +23,17 @@ export const lastFirst = (name) => {
 
 const byText = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true })
 
-// Weight classes may be "106", "126", "HWT" or blank. Numbers first, then text, blanks last.
-function weightKey(w) {
-  const t = clean(w)
-  if (!t) return [2, 0, '']
-  const n = parseFloat(t)
-  return Number.isFinite(n) ? [0, n, ''] : [1, 0, t.toUpperCase()]
-}
-export function compareWeight(a, b) {
-  const x = weightKey(a)
-  const y = weightKey(b)
-  return x[0] - y[0] || x[1] - y[1] || byText(x[2], y[2])
-}
-
 // One pasted line per wrestler. Columns split by tabs (from a spreadsheet) or commas:
-//   Jake Smith            → name only
-//   Jake Smith, 126, 11   → name, weight, grade
-//   Smith, Jake           → treated as "Last, First" when the second part isn't a number
-// A header row (e.g. "Last  First  Weight  Grade") sets which column is which. Returns { rows, skipped }.
+//   Jake Smith        → name only
+//   Jake Smith, M     → name, size
+//   Smith, Jake, M    → "Last, First" when the second part is a word and not a size
+// A header row (e.g. "Last  First  Size") sets which column is which. Returns { rows, skipped }.
 const HEADER = {
   name: /^(name|wrestler|full\s*name)$/i,
   first: /^first(\s*name)?$/i,
   last: /^last(\s*name)?$/i,
-  weight: /^(weight|wt|weight\s*class)$/i,
-  grade: /^(grade|gr|yr|year|class)$/i,
+  size: /^(size|singlet\s*size)$/i,
 }
-const isGrade = (c) => /^(fr|so|jr|sr|freshman|sophomore|junior|senior)$/i.test(c)
 
 function readHeader(cols) {
   const map = {}
@@ -76,33 +61,29 @@ export function parseRoster(text) {
       continue
     }
 
-    let name, weight, grade
+    let name
+    let size = null
     // A header only describes lines split the same way (a spreadsheet paste is all tabs).
     if (header && header.tabbed === tabbed) {
       const at = (k) => (header[k] === undefined ? '' : cols[header[k]] ?? '')
       name = header.name !== undefined ? normalizeName(at('name')) : `${at('first')} ${at('last')}`
-      weight = at('weight') || null
-      grade = at('grade') || null
+      size = normalizeSize(at('size'))
     } else {
       name = cols[0]
       let rest = cols.slice(1)
-      // "Smith, Jake, 126": a one-word first column followed by a word (not a weight or grade) is Last, First.
       const word = rest[0] ?? ''
-      if (!tabbed && !cols[0].includes(' ') && word && !/\d/.test(word) && !/^hwt$/i.test(word) && !isGrade(word)) {
+      if (!tabbed && !cols[0].includes(' ') && word && !/\d/.test(word) && !normalizeSize(word)) {
         name = `${word} ${cols[0]}`
         rest = rest.slice(1)
       }
-      // Grade words (Fr, So, Jr, Sr) can sit in either column; otherwise it's weight, then grade.
-      const filled = rest.filter(Boolean)
-      grade = filled.find(isGrade) ?? filled.filter((c) => !isGrade(c))[1] ?? null
-      weight = filled.find((c) => !isGrade(c)) ?? null
+      size = rest.map(normalizeSize).find(Boolean) ?? null
     }
     name = clean(name)
     if (!name || /\d/.test(name)) {
       skipped.push(line)
       continue
     }
-    rows.push({ name, weight, grade })
+    rows.push({ name, size })
   }
   return { rows, skipped }
 }
@@ -125,38 +106,43 @@ export function dedupeAgainst(existing, rows) {
   return { fresh, dupes }
 }
 
-export const SORTS = {
-  last: { label: 'Last name' },
-  first: { label: 'First name' },
-  weight: { label: 'Weight' },
-  singlet: { label: 'Singlet' },
-}
+// Sort keys: 'last', 'first', 'size', or a singlet color 'R' / 'B' / 'W'
+// (by that color's number, so the list follows the rack; anyone without one goes last).
+export const SORTS = ['last', 'first', 'size', ...COLOR_CODES]
 
 // rows: [{ wrestler, singlets: [...] }]. Ties fall back to last name.
 export function sortRows(rows, sort) {
   const byLast = (a, b) => byText(lastName(a.wrestler.name), lastName(b.wrestler.name)) || byText(a.wrestler.name, b.wrestler.name)
-  const cmp = {
-    last: byLast,
-    first: (a, b) => byText(a.wrestler.name, b.wrestler.name),
-    weight: (a, b) => compareWeight(a.wrestler.weight, b.wrestler.weight) || byLast(a, b),
-    // Wrestlers with no singlet go to the bottom.
-    singlet: (a, b) => {
-      const x = a.singlets[0]
-      const y = b.singlets[0]
-      if (!x || !y) return (x ? 0 : 1) - (y ? 0 : 1) || byLast(a, b)
-      return compareSinglets(x, y)
-    },
-  }[sort] ?? byLast
-  return [...rows].sort(cmp)
+  let primary = byLast
+  let missing = null
+  if (sort === 'first') primary = (a, b) => byText(a.wrestler.name, b.wrestler.name)
+  else if (sort === 'size') {
+    missing = (r) => !r.wrestler.size
+    primary = (a, b) => sizeRank(a.wrestler.size) - sizeRank(b.wrestler.size)
+  } else if (COLOR_CODES.includes(sort)) {
+    const num = (r) => r.singlets.find((s) => s.color === sort)?.number
+    missing = (r) => num(r) === undefined
+    primary = (a, b) => num(a) - num(b)
+  }
+
+  return [...rows].sort((a, b) => {
+    if (missing) {
+      const x = missing(a)
+      const y = missing(b)
+      if (x || y) return x - y || byLast(a, b)
+    }
+    return primary(a, b) || byLast(a, b)
+  })
 }
 
-// Search by any part of a name ("jak", "smi", "jake s"), a weight ("126"), or a singlet ID ("R12", "r 12").
+// Search by any part of a name ("jak", "smi", "jake s"), a singlet ID ("R12", "r 12"),
+// or a bare number ("12" finds R12, B12 and W12).
 export function matches(row, query) {
   const q = clean(query).toLowerCase()
   if (!q) return true
   const id = parseId(q)
   if (id) return row.singlets.some((s) => s.color === id.color && s.number === id.number)
-  if (/^\d+$/.test(q)) return clean(row.wrestler.weight).toLowerCase() === q
+  if (/^\d+$/.test(q)) return row.singlets.some((s) => s.number === Number(q))
   const name = clean(row.wrestler.name).toLowerCase()
   return q.split(' ').every((part) => name.split(' ').some((w) => w.startsWith(part))) || name.includes(q)
 }

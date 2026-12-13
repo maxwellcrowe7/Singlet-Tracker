@@ -35,10 +35,9 @@ async function submit() {
 
 <template>
   <div class="stage">
-    <div class="card login">
-      <div class="eyebrow">Team gear</div>
-      <h1>Singlet <span class="mat">Tracker</span></h1>
-      <p class="muted">{{ mode === 'in' ? 'Coaches only. Sign in to hand out singlets.' : 'Create an account. A coach then adds your email to the staff list.' }}</p>
+    <div class="login">
+      <h1>Singlet Tracker</h1>
+      <p class="muted">{{ mode === 'in' ? 'Coaches only. Sign in to check singlets in and out.' : 'Create an account. A coach then adds your email to the staff list.' }}</p>
 
       <div v-if="!isConfigured" class="banner warn">Supabase isn't configured. Reload to use demo mode.</div>
       <div v-else-if="state.error" class="banner bad">{{ state.error }}</div>
@@ -65,12 +64,9 @@ async function submit() {
 </template>
 
 <style scoped>
-.stage { min-height: 100vh; display: grid; place-items: center; padding: 1.5rem 16px; background: var(--ink) radial-gradient(circle at 80% 20%, var(--ink-3), transparent 55%); }
-.login { width: 100%; max-width: 400px; margin: 0; padding: 2rem; border-top: 4px solid var(--accent); box-shadow: var(--shadow-2); }
-h1 { font-size: 2.6rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.02em; margin: 0.3rem 0 0.4rem; }
-.mat { color: var(--accent); }
-.field { margin-bottom: 0.75rem; }
-.field input { width: 100%; }
-.wide { width: 100%; margin-top: 0.25rem; }
-.switch { margin-top: 1rem; text-align: center; font-size: 0.9rem; color: var(--muted); }
+.stage { min-height: 100vh; border-top: 48px solid var(--ink); padding: 3rem 16px; }
+.login { max-width: 380px; margin: 0 auto; }
+h1 { font-size: 1.8rem; padding-bottom: 0.5rem; margin-bottom: 0.75rem; border-bottom: 3px solid var(--red); }
+.wide { width: 100%; padding: 0.6rem; }
+.switch { margin-top: 1rem; font-size: 0.9rem; color: var(--muted); }
 </style>
