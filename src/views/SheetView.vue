@@ -301,6 +301,14 @@ tr:hover .add, .add:focus-visible { opacity: 1; }
 .prev .rm { width: 5.4rem; text-align: right; }
 .prev tr.dupe input, .prev tr.dupe select { color: var(--faint); text-decoration: line-through; }
 
+@media (pointer: coarse) {
+  .search input { font-size: 17px; }
+  .pastebox { font-size: 16px; }
+  td { height: 52px; }
+  .num, .add { min-height: 42px; }
+  .th { min-height: 42px; }
+  .nm { min-height: 42px; }
+}
 @media (max-width: 720px) {
   .page-head .actions { margin-left: 0; }
   .c-size { width: 2.8rem; }

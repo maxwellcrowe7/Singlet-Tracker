@@ -59,7 +59,7 @@ watch(
 .top {
   position: sticky; top: 0; z-index: 20;
   display: flex; align-items: stretch; gap: 1.75rem;
-  height: 48px; padding: 0 var(--gutter);
+  height: 48px; padding: 0 calc(var(--gutter) + env(safe-area-inset-right)) 0 calc(var(--gutter) + env(safe-area-inset-left));
   background: var(--ink); color: #fff;
   border-bottom: 3px solid var(--red);
 }

@@ -21,7 +21,7 @@ async function reset() {
 .demo {
   display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;
   background: var(--warn-tint); border-bottom: 1px solid #d9b44a;
-  padding: 0.3rem var(--gutter); font-size: 0.85rem;
+  padding: 0.3rem calc(var(--gutter) + env(safe-area-inset-right)) 0.3rem calc(var(--gutter) + env(safe-area-inset-left)); font-size: 0.85rem;
 }
 .tag { font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; font-size: 0.75rem; }
 button { padding: 0.12rem 0.55rem; }

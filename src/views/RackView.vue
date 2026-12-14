@@ -347,6 +347,15 @@ tr.out td { background: var(--paper-3) !important; }
 @media (max-width: 1000px) {
   .ledgers { grid-template-columns: 1fr; }
 }
+/* Touch: taller rows and a full-size size picker. */
+@media (pointer: coarse) {
+  td { padding-top: 0.55rem; padding-bottom: 0.55rem; }
+  td.z { padding-top: 0.2rem; padding-bottom: 0.2rem; }
+  .zsel { min-height: 38px; border-color: var(--rule); font-size: 16px; }
+  .z { width: 5rem; }
+  .ck { width: 2.6rem; }
+  .ck input { width: 1.3rem; height: 1.3rem; }
+}
 @media (max-width: 720px) {
   .srow { gap: 0.4rem; padding: 0.3rem; }
   .sid { width: 2.8rem; }

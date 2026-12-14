@@ -47,6 +47,6 @@ onBeforeUnmount(() => {
 .sheet-body { padding: 1rem 1.1rem 1.1rem; }
 @media (max-width: 720px) {
   .scrim { padding: 0; place-items: end stretch; }
-  .sheet { max-width: none; border-width: 1px 0 0; max-height: 92vh; overflow-y: auto; padding-bottom: env(safe-area-inset-bottom); }
+  .sheet { max-width: none; border-width: 1px 0 0; max-height: 92vh; max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain; padding-bottom: env(safe-area-inset-bottom); }
 }
 </style>
