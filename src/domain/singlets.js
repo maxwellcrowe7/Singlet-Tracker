@@ -12,17 +12,24 @@ export const colorName = (code) => COLORS.find((c) => c.code === code)?.name ?? 
 // Sizes, smallest first, for the size pickers and for sorting by size.
 export const SIZES = ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL']
 
-export const label = (s) => `${s.color}${s.number}`
+// Number 0 is the "dash" singlet: one extra per color outside the numbering (e.g. B-, a worn
+// singlet kept in use until it's retired). It shows as "B-" and sorts after the numbered ones.
+export const DASH = 0
+export const label = (s) => `${s.color}${s.number === DASH ? '-' : s.number}`
+export const rackNumber = (s) => (s.number === DASH ? 1e6 : s.number)
 
-// "r12", "R 12", "R-12" → { color: 'R', number: 12 }. Anything else → null.
+// "r12", "R 12", "R-12" → { color: 'R', number: 12 }. "B-" → { color: 'B', number: 0 }. Anything else → null.
 export function parseId(text) {
-  const m = String(text ?? '').trim().toUpperCase().match(/^([RBW])\s*-?\s*(\d{1,4})$/)
-  return m ? { color: m[1], number: Number(m[2]) } : null
+  const t = String(text ?? '').trim().toUpperCase()
+  const dash = t.match(/^([RBW])\s*-$/)
+  if (dash) return { color: dash[1], number: DASH }
+  const m = t.match(/^([RBW])\s*-?\s*(\d{1,4})$/)
+  return m && Number(m[2]) > 0 ? { color: m[1], number: Number(m[2]) } : null
 }
 
-// Rack order: Red, Black, White, then number (so R2 comes before R12).
+// Rack order: Red, Black, White, then number (so R2 comes before R12), dash singlets last.
 export function compareSinglets(a, b) {
-  return COLOR_CODES.indexOf(a.color) - COLOR_CODES.indexOf(b.color) || a.number - b.number
+  return COLOR_CODES.indexOf(a.color) - COLOR_CODES.indexOf(b.color) || rackNumber(a) - rackNumber(b)
 }
 
 // "m", "Medium", "xxl", "2xl" → "M", "M", "2XL", "2XL". Anything that isn't a size → null.

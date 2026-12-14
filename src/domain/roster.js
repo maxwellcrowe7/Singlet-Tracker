@@ -1,7 +1,7 @@
 // Wrestler names, sorting, pasted rosters and search. Pure helpers only.
 // A wrestler has first_name and last_name, plus `name` ("First Last") kept for display and history.
 
-import { parseId, normalizeSize, sizeRank, COLOR_CODES } from './singlets.js'
+import { parseId, normalizeSize, sizeRank, rackNumber, COLOR_CODES } from './singlets.js'
 
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim()
 
@@ -135,7 +135,10 @@ export function sortRows(rows, sort) {
     missing = (r) => !r.wrestler.size
     primary = (a, b) => sizeRank(a.wrestler.size) - sizeRank(b.wrestler.size)
   } else if (COLOR_CODES.includes(sort)) {
-    const num = (r) => r.singlets.find((s) => s.color === sort)?.number
+    const num = (r) => {
+      const s = r.singlets.find((x) => x.color === sort)
+      return s ? rackNumber(s) : undefined
+    }
     missing = (r) => num(r) === undefined
     primary = (a, b) => num(a) - num(b)
   }
@@ -157,7 +160,7 @@ export function matches(row, query) {
   if (!q) return true
   const id = parseId(q)
   if (id) return row.singlets.some((s) => s.color === id.color && s.number === id.number)
-  if (/^\d+$/.test(q)) return row.singlets.some((s) => s.number === Number(q))
+  if (/^\d+$/.test(q)) return Number(q) > 0 && row.singlets.some((s) => s.number === Number(q))
   const name = clean(row.wrestler.name).toLowerCase()
   return q.split(' ').every((part) => name.split(' ').some((w) => w.startsWith(part))) || name.includes(q)
 }

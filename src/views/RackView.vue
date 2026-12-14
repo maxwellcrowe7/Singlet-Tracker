@@ -5,7 +5,7 @@ import Modal from '../components/Modal.vue'
 import SingletDialog from '../components/SingletDialog.vue'
 import WrestlerDialog from '../components/WrestlerDialog.vue'
 import { state, act, toast, wrestlerById, counts } from '../data/store.js'
-import { COLORS, SIZES, compareSinglets, rangeToAdd, sizeRank, status } from '../domain/singlets.js'
+import { COLORS, SIZES, DASH, label, compareSinglets, rangeToAdd, sizeRank, status } from '../domain/singlets.js'
 import { lastFirst } from '../domain/roster.js'
 
 const saved = JSON.parse(localStorage.getItem('singlet-rack-view') || '{}')
@@ -121,12 +121,31 @@ async function deletePicked() {
   stopSelect()
 }
 
+// ---------- dash singlet (e.g. B-): one per color, outside the numbering ----------
+const dashSize = ref('')
+const hasDash = computed(() => state.singlets.some((s) => s.color === add.value.color && s.number === DASH))
+async function addDash() {
+  if (busy.value) return
+  const row = { color: add.value.color, number: DASH, size: dashSize.value || null }
+  busy.value = true
+  try {
+    await act((api) => api.addSinglets([row]))
+    toast(`Added ${label(row)}`)
+    dashSize.value = ''
+    adding.value = false
+  } catch {
+    // act() already shows the error
+  } finally {
+    busy.value = false
+  }
+}
+
 // Change a size right in the list.
 async function setSize(s, select) {
   const size = select.value
   try {
     await act((api) => api.updateSinglets([s.id], { size: size || null }))
-    toast(`${s.color}${s.number} is now ${size ? `size ${size}` : 'no size'}`)
+    toast(`${label(s)} is now ${size ? `size ${size}` : 'no size'}`)
   } catch {
     select.value = s.size ?? '' // didn't save: show what's really stored
   }
@@ -182,10 +201,10 @@ async function setSize(s, select) {
           <thead><tr><th v-if="selecting" class="ck"></th><th class="cn">ID</th><th class="z">Size</th><th>Assigned to</th><th class="st"></th></tr></thead>
           <tbody>
             <tr v-for="s in g.shown" :key="s.id" :class="[status(s), { picked: picked.has(s.id) }]" tabindex="0" @click="onRow(s)" @keydown.enter="onRow(s)" @keydown.space.prevent="selecting && onRow(s)">
-              <td v-if="selecting" class="ck"><input type="checkbox" :checked="picked.has(s.id)" :aria-label="`Select ${s.color}${s.number}`" tabindex="-1" @click.stop="togglePick(s.id)" /></td>
-              <td class="cn mono">{{ s.color }}{{ s.number }}</td>
+              <td v-if="selecting" class="ck"><input type="checkbox" :checked="picked.has(s.id)" :aria-label="`Select ${label(s)}`" tabindex="-1" @click.stop="togglePick(s.id)" /></td>
+              <td class="cn mono">{{ label(s) }}</td>
               <td class="z" @click.stop @keydown.stop>
-                <select class="zsel" :value="s.size ?? ''" :aria-label="`Size of ${s.color}${s.number}`" @change="setSize(s, $event.target)">
+                <select class="zsel" :value="s.size ?? ''" :aria-label="`Size of ${label(s)}`" @change="setSize(s, $event.target)">
                   <option value="">–</option>
                   <option v-if="s.size && !SIZES.includes(s.size)" :value="s.size">{{ s.size }}</option>
                   <option v-for="z in SIZES" :key="z" :value="z">{{ z }}</option>
@@ -233,14 +252,14 @@ async function setSize(s, select) {
           </div>
           <div class="sizelist">
             <div v-for="r in preview" :key="r.number" class="srow">
-              <span class="mono sid">{{ r.color }}{{ r.number }}</span>
+              <span class="mono sid">{{ label(r) }}</span>
               <span class="sizes">
                 <button v-for="z in SIZES" :key="z" type="button" class="zb" :class="{ on: r.size === z }" :aria-pressed="r.size === z" @click="setOne(r.number, z)">{{ z }}</button>
               </span>
             </div>
           </div>
           <p class="hint">
-            Adds {{ preview.length }}: <span class="mono">{{ preview[0].color }}{{ preview[0].number }}</span><template v-if="preview.length > 1"> to <span class="mono">{{ preview.at(-1).color }}{{ preview.at(-1).number }}</span></template>.
+            Adds {{ preview.length }}: <span class="mono">{{ label(preview[0]) }}</span><template v-if="preview.length > 1"> to <span class="mono">{{ label(preview.at(-1)) }}</span></template>.
             <template v-if="unsized"> {{ unsized }} without a size; you can set those later on the Rack.</template>
             Numbers that already exist are skipped.
           </p>
@@ -248,6 +267,19 @@ async function setSize(s, select) {
         <p v-else class="hint">Nothing to add: those numbers already exist or the range isn't valid.</p>
         <button class="primary" :disabled="busy || !preview.length || tooMany">Add {{ preview.length || '' }} singlet{{ preview.length === 1 ? '' : 's' }}</button>
       </form>
+
+      <div class="dash">
+        <h3>A singlet outside the numbering</h3>
+        <p class="hint">For one like a worn singlet you'll retire when its wrestler is done. It shows as <span class="mono">{{ add.color }}-</span>, so the numbered ones aren't affected. One per color.</p>
+        <p v-if="hasDash" class="hint"><span class="mono">{{ add.color }}-</span> already exists. Find it at the end of the {{ COLORS.find((c) => c.code === add.color).name }} list.</p>
+        <div v-else class="row">
+          <select v-model="dashSize" aria-label="Size">
+            <option value="">No size</option>
+            <option v-for="z in SIZES" :key="z" :value="z">{{ z }}</option>
+          </select>
+          <button type="button" :disabled="busy" @click="addDash">Add <span class="mono">{{ add.color }}-</span></button>
+        </div>
+      </div>
     </Modal>
   </div>
 </template>
@@ -272,6 +304,9 @@ td.z { padding-top: 0.15rem; padding-bottom: 0.15rem; }
 .zsel { width: 100%; padding: 0.15rem 0.2rem; font-family: var(--font-mono); font-size: 0.85rem; border-color: transparent; background: transparent; cursor: pointer; }
 .zsel:hover { border-color: var(--field); background: var(--bg); }
 
+.dash { margin-top: 1.25rem; padding-top: 0.9rem; border-top: 1px solid var(--rule); }
+.dash h3 { margin-bottom: 0.3rem; }
+.dash select { padding: 0.35rem 0.5rem; }
 .sizehead { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.3rem; }
 .sizehead label { margin: 0; }
 .sizelist { max-height: 40vh; overflow-y: auto; border: 1px solid var(--rule); margin-bottom: 0.6rem; }

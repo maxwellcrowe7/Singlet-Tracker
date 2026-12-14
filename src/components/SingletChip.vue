@@ -15,7 +15,7 @@ const title = computed(() => `${label(props.singlet)}${props.singlet.size ? ` (s
 <template>
   <component :is="tag" :type="tag === 'button' ? 'button' : undefined" class="stag" :class="{ out: singlet.is_out, big }" :title="title">
     <span class="sw" :class="singlet.color" aria-hidden="true" />
-    <span class="id">{{ singlet.color }}{{ singlet.number }}</span>
+    <span class="id">{{ label(singlet) }}</span>
     <span v-if="showSize && singlet.size" class="size">{{ singlet.size }}</span>
   </component>
 </template>

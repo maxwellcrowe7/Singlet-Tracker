@@ -16,6 +16,14 @@ describe('singlet ids', () => {
     expect(list.sort(compareSinglets).map(label)).toEqual(['R1', 'R2', 'R12', 'B3', 'W1'])
   })
 
+  it('handles dash singlets like B-', () => {
+    expect(parseId('b-')).toEqual({ color: 'B', number: 0 })
+    expect(parseId('B0')).toBeNull()
+    expect(label({ color: 'B', number: 0 })).toBe('B-')
+    const list = [{ color: 'B', number: 0 }, { color: 'B', number: 12 }, { color: 'R', number: 3 }]
+    expect(list.sort(compareSinglets).map(label)).toEqual(['R3', 'B12', 'B-'])
+  })
+
   it('adds a range, skipping numbers already taken', () => {
     const existing = [{ color: 'R', number: 2 }, { color: 'B', number: 3 }]
     expect(rangeToAdd(existing, 'R', 1, 4, 'M').map((r) => r.number)).toEqual([1, 3, 4])
@@ -116,5 +124,8 @@ describe('sorting and search', () => {
     expect(matches(r, '12')).toBe(true)
     expect(matches(r, '1')).toBe(false)
     expect(matches(r, 'tom')).toBe(false)
+    const d = row('Bo Li', 'XL', 'B-')
+    expect(matches(d, 'B-')).toBe(true)
+    expect(matches(d, '0')).toBe(false)
   })
 })

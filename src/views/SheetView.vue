@@ -36,7 +36,7 @@ const idHit = computed(() => {
   if (!id) return null
   const s = state.singlets.find((x) => x.color === id.color && x.number === id.number)
   if (s?.wrestler_id) return null
-  return { id: `${id.color}${id.number}`, singlet: s ?? null }
+  return { id: label(id), singlet: s ?? null }
 })
 
 function toggle(s, w) {
@@ -177,7 +177,7 @@ async function addPasted() {
               :title="`${label(s)}${s.size ? `, size ${s.size}` : ''}: ${s.is_out ? 'out. Tap to check in' : 'on the rack. Tap to check out'}`"
               @click="toggle(s, r.wrestler)"
             >
-              {{ s.color }}{{ s.number }}<span v-if="sizeOff(s, r.wrestler)" class="off">{{ s.size }}</span><span v-if="s.is_out" class="o">out</span>
+              {{ label(s) }}<span v-if="sizeOff(s, r.wrestler)" class="off">{{ s.size }}</span><span v-if="s.is_out" class="o">out</span>
             </button>
             <button v-if="!ofColor(r, c.code).length" class="add" :aria-label="`Assign a ${c.name.toLowerCase()} singlet to ${r.wrestler.name}`" @click="editWrestler(r.wrestler.id, c.code)">+</button>
           </td>

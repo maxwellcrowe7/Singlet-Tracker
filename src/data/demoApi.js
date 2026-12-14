@@ -118,11 +118,11 @@ export function createDemoApi() {
       save()
     },
     async updateSinglets(ids, patch) {
-      if (patch.color || patch.number) {
+      if ('color' in patch || 'number' in patch) {
         const s = db.singlets.find((x) => x.id === ids[0])
         const color = patch.color ?? s.color
         const number = patch.number ?? s.number
-        if (db.singlets.some((x) => x.id !== s.id && x.color === color && x.number === number)) fail(`${color}${number} already exists.`)
+        if (db.singlets.some((x) => x.id !== s.id && x.color === color && x.number === number)) fail(`${label({ color, number })} already exists.`)
       }
       for (const s of db.singlets) if (ids.includes(s.id)) applyPatch(s, patch)
       save()

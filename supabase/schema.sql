@@ -33,7 +33,7 @@ alter table public.singlet_wrestlers add column if not exists last_name text not
 create table if not exists public.singlet_singlets (
   id uuid primary key default gen_random_uuid(),
   color text not null check (color in ('R', 'B', 'W')),
-  number int not null check (number between 1 and 9999),
+  number int not null check (number between 0 and 9999),  -- 0 = the color's dash singlet, shown as e.g. "B-"
   size text,
   wrestler_id uuid references public.singlet_wrestlers on delete set null,
   is_out boolean not null default false,
@@ -43,6 +43,9 @@ create table if not exists public.singlet_singlets (
   unique (color, number)
 );
 create index if not exists singlet_singlets_wrestler on public.singlet_singlets (wrestler_id);
+-- Allow number 0 for dash singlets (2026-12-13; see migrations-2026-12-13-dash-singlets.sql).
+alter table public.singlet_singlets drop constraint if exists singlet_singlets_number_check;
+alter table public.singlet_singlets add constraint singlet_singlets_number_check check (number between 0 and 9999);
 
 -- ---------- history ----------
 -- Written by the trigger below, never by the app. Names are copied in so history survives deletes.
@@ -61,7 +64,7 @@ create index if not exists singlet_log_at on public.singlet_log (at desc);
 create or replace function public.singlet_track() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
-  lbl text := new.color || new.number;
+  lbl text := new.color || case when new.number = 0 then '-' else new.number::text end;
   name_of text;
 begin
   -- A singlet with no owner can't be out, and moving it to someone else returns it first.

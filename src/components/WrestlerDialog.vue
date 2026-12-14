@@ -100,7 +100,7 @@ const typedNote = computed(() => {
   if (!typed.value.trim()) return ''
   if (!parseId(typed.value)) return 'Use a color letter and number, like R12.'
   const s = typedSinglet.value
-  if (!s) return `There's no ${typed.value.trim().toUpperCase().replace(/\s|-/g, '')} on the rack list. Add it under Rack first.`
+  if (!s) return `There's no ${label(parseId(typed.value))} on the rack list. Add it under Rack first.`
   if (s.wrestler_id === props.wrestlerId) return 'Already theirs.'
   if (s.wrestler_id) return `Currently assigned to ${wrestlerById.value.get(s.wrestler_id)?.name}.`
   return ''
