@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseId, compareSinglets, rangeToAdd, status, label, normalizeSize } from '../src/domain/singlets.js'
+import { parseId, compareSinglets, compareBySize, rangeToAdd, status, label, normalizeSize } from '../src/domain/singlets.js'
 import { parseRoster, splitName, sortRows, matches, dedupeAgainst, lastFirst } from '../src/domain/roster.js'
 
 describe('singlet ids', () => {
@@ -22,6 +22,18 @@ describe('singlet ids', () => {
     expect(label({ color: 'B', number: 0 })).toBe('B-')
     const list = [{ color: 'B', number: 0 }, { color: 'B', number: 12 }, { color: 'R', number: 3 }]
     expect(list.sort(compareSinglets).map(label)).toEqual(['R3', 'B12', 'B-'])
+  })
+
+  it('orders a color by size, then number, dash last within its size', () => {
+    const list = [
+      { color: 'B', number: 3, size: '2XL' },
+      { color: 'B', number: 0, size: 'XL' },
+      { color: 'B', number: 9, size: 'XL' },
+      { color: 'B', number: 1, size: null },
+      { color: 'B', number: 2, size: 'XL' },
+      { color: 'B', number: 5, size: 'M' },
+    ]
+    expect(list.sort(compareBySize).map(label)).toEqual(['B5', 'B2', 'B9', 'B-', 'B3', 'B1'])
   })
 
   it('adds a range, skipping numbers already taken', () => {

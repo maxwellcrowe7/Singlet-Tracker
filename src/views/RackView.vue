@@ -1,24 +1,25 @@
 <script setup>
-// Every singlet in rack order (Red, Black, White; by number), with who has it.
+// Every singlet by color (Red, Black, White), ordered by size then number (or number only), with who has it.
 import { ref, computed, watch } from 'vue'
 import Modal from '../components/Modal.vue'
 import SingletDialog from '../components/SingletDialog.vue'
 import WrestlerDialog from '../components/WrestlerDialog.vue'
 import { state, act, toast, wrestlerById, counts } from '../data/store.js'
-import { COLORS, SIZES, DASH, label, compareSinglets, rangeToAdd, sizeRank, status } from '../domain/singlets.js'
+import { COLORS, SIZES, DASH, label, compareSinglets, compareBySize, rangeToAdd, sizeRank, status } from '../domain/singlets.js'
 import { lastFirst } from '../domain/roster.js'
 
 const saved = JSON.parse(localStorage.getItem('singlet-rack-view') || '{}')
 const show = ref(saved.show ?? 'all')
 const size = ref(saved.size ?? '')
-watch([show, size], () => localStorage.setItem('singlet-rack-view', JSON.stringify({ show: show.value, size: size.value })))
+const order = ref(saved.order === 'number' ? 'number' : 'size')
+watch([show, size, order], () => localStorage.setItem('singlet-rack-view', JSON.stringify({ show: show.value, size: size.value, order: order.value })))
 
 const SHOW = { all: 'All', rack: 'Unassigned', assigned: 'Assigned, on rack', out: 'Out' }
 const sizesInUse = computed(() => [...new Set(state.singlets.map((s) => s.size).filter(Boolean))].sort((a, b) => sizeRank(a) - sizeRank(b)))
 
 const groups = computed(() =>
   COLORS.map((c) => {
-    const all = state.singlets.filter((s) => s.color === c.code).sort(compareSinglets)
+    const all = state.singlets.filter((s) => s.color === c.code).sort(order.value === 'size' ? compareBySize : compareSinglets)
     const shown = all.filter((s) => (show.value === 'all' || status(s) === show.value) && (!size.value || s.size === size.value))
     return { ...c, all, shown, out: all.filter((s) => s.is_out).length }
   }),
@@ -177,6 +178,11 @@ async function setSize(s, select) {
       <div class="tabs" role="group" aria-label="Show">
         <button v-for="(lbl, key) in SHOW" :key="key" :class="{ on: show === key }" @click="show = key">{{ lbl }}<span class="n">{{ showCount(key) }}</span></button>
       </div>
+      <div class="tabs order" role="group" aria-label="Order">
+        <span class="lbl">Order:</span>
+        <button :class="{ on: order === 'size' }" @click="order = 'size'">Size</button>
+        <button :class="{ on: order === 'number' }" @click="order = 'number'">Number</button>
+      </div>
       <select v-model="size" aria-label="Size">
         <option value="">All sizes</option>
         <option v-for="z in sizesInUse" :key="z" :value="z">Size {{ z }}</option>
@@ -288,6 +294,8 @@ async function setSize(s, select) {
 .meta { color: var(--muted); font-size: 0.9rem; margin-top: 0.2rem; }
 .toolbar { display: flex; gap: 0.6rem 1.5rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem; }
 .toolbar select { padding: 0.3rem 0.5rem; }
+.order { gap: 0.7rem; align-items: center; }
+.order .lbl { color: var(--muted); font-size: 0.92rem; }
 .empty p { margin-bottom: 1rem; }
 
 .ledgers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; align-items: start; }

@@ -41,6 +41,12 @@ export function normalizeSize(text) {
   return SIZES.includes(s) ? s : null
 }
 
+// Rack shelf order within one color: by size (smallest first, no size last), then number,
+// so a dash singlet like B- sits at the end of its size.
+export function compareBySize(a, b) {
+  return sizeRank(a.size) - sizeRank(b.size) || compareSinglets(a, b)
+}
+
 export function sizeRank(size) {
   const i = SIZES.indexOf(String(size ?? '').toUpperCase())
   return i === -1 ? SIZES.length : i
