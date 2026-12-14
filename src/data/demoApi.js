@@ -127,9 +127,11 @@ export function createDemoApi() {
       for (const s of db.singlets) if (ids.includes(s.id)) applyPatch(s, patch)
       save()
     },
-    async deleteSinglet(id) {
-      db.singlets = db.singlets.filter((s) => s.id !== id)
+    async deleteSinglets(ids) {
+      const before = db.singlets.length
+      db.singlets = db.singlets.filter((s) => !ids.includes(s.id))
       save()
+      return before - db.singlets.length
     },
 
     async addCoach(email) {

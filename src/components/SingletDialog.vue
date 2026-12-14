@@ -61,7 +61,7 @@ async function assignTo(w) {
 async function remove() {
   const s = singlet.value
   if (!confirm(`Delete ${label(s)} from the rack list? Its history stays.`)) return
-  await act((api) => api.deleteSinglet(s.id))
+  await act((api) => api.deleteSinglets([s.id]))
   toast(`${label(s)} deleted`)
   emit('close')
 }

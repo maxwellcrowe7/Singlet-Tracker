@@ -13,7 +13,7 @@ const show = ref(saved.show ?? 'all')
 const size = ref(saved.size ?? '')
 watch([show, size], () => localStorage.setItem('singlet-rack-view', JSON.stringify({ show: show.value, size: size.value })))
 
-const SHOW = { all: 'All', rack: 'Free', assigned: 'Assigned, on rack', out: 'Out' }
+const SHOW = { all: 'All', rack: 'Unassigned', assigned: 'Assigned, on rack', out: 'Out' }
 const sizesInUse = computed(() => [...new Set(state.singlets.map((s) => s.size).filter(Boolean))].sort((a, b) => sizeRank(a) - sizeRank(b)))
 
 const groups = computed(() =>
@@ -76,6 +76,51 @@ watch(
   },
 )
 
+// ---------- select and delete many ----------
+const selecting = ref(false)
+const picked = ref(new Set())
+function startSelect() {
+  picked.value = new Set()
+  selecting.value = true
+  openSinglet.value = null
+}
+function stopSelect() {
+  selecting.value = false
+  picked.value = new Set()
+}
+function togglePick(id) {
+  const next = new Set(picked.value)
+  next.has(id) ? next.delete(id) : next.add(id)
+  picked.value = next
+}
+// Select (or clear) every singlet showing in one color.
+const allPicked = (g) => g.shown.length > 0 && g.shown.every((s) => picked.value.has(s.id))
+function pickGroup(g) {
+  const next = new Set(picked.value)
+  const on = !allPicked(g)
+  for (const s of g.shown) on ? next.add(s.id) : next.delete(s.id)
+  picked.value = next
+}
+// Only rows that are on screen (and still exist) count: a filter hides the rest.
+const pickedLive = computed(() => groups.value.flatMap((g) => g.shown).filter((s) => picked.value.has(s.id)))
+
+function onRow(s) {
+  if (selecting.value) togglePick(s.id)
+  else openSinglet.value = s.id
+}
+async function deletePicked() {
+  const list = pickedLive.value
+  if (!list.length) return
+  const assigned = list.filter((s) => s.wrestler_id).length
+  const out = list.filter((s) => s.is_out).length
+  const warn = [assigned && `${assigned} assigned to a wrestler`, out && `${out} still out`].filter(Boolean).join(', ')
+  if (!confirm(`Delete ${list.length} singlet${list.length === 1 ? '' : 's'}?${warn ? ` (${warn}.)` : ''} This can't be undone.`)) return
+  const n = await act((api) => api.deleteSinglets(list.map((s) => s.id)))
+  if (n < list.length) state.error = `Only ${n} of ${list.length} were deleted. Reload and try again.`
+  toast(`Deleted ${n} singlet${n === 1 ? '' : 's'}`)
+  stopSelect()
+}
+
 // Change a size right in the list.
 async function setSize(s, select) {
   const size = select.value
@@ -93,11 +138,20 @@ async function setSize(s, select) {
     <div class="page-head">
       <div>
         <h1>Rack</h1>
-        <div class="meta">{{ counts.total }} singlets · {{ counts.out }} out · {{ counts.rack }} free</div>
+        <div class="meta">{{ counts.total }} singlets · {{ counts.out }} out · {{ counts.rack }} unassigned</div>
       </div>
       <div class="actions">
-        <button class="small" @click="startAdd()">Add singlets</button>
+        <button v-if="!selecting" class="small" :disabled="!state.singlets.length" @click="startSelect">Select</button>
+        <button v-if="!selecting" class="small" @click="startAdd()">Add singlets</button>
       </div>
+    </div>
+
+    <div v-if="selecting" class="selbar">
+      <span><span class="mono">{{ pickedLive.length }}</span> selected</span>
+      <span class="hint">Tap rows to select, or use "Select all" on a color.</span>
+      <span class="spacer" />
+      <button class="small primary" :disabled="!pickedLive.length" @click="deletePicked">Delete {{ pickedLive.length || '' }}</button>
+      <button class="small" @click="stopSelect">Done</button>
     </div>
 
     <div class="toolbar">
@@ -121,12 +175,14 @@ async function setSize(s, select) {
           <h2><span class="sw" :class="g.code" /> {{ g.name }}</h2>
           <span class="muted">{{ g.all.length }} · {{ g.out }} out</span>
           <span class="spacer" />
-          <button class="link small" @click="startAdd(g.code)">Add</button>
+          <button v-if="selecting" class="link small" :disabled="!g.shown.length" @click="pickGroup(g)">{{ allPicked(g) ? 'Clear' : 'Select all' }}</button>
+          <button v-else class="link small" @click="startAdd(g.code)">Add</button>
         </header>
         <table v-if="g.shown.length">
-          <thead><tr><th class="cn">ID</th><th class="z">Size</th><th>Assigned to</th><th class="st"></th></tr></thead>
+          <thead><tr><th v-if="selecting" class="ck"></th><th class="cn">ID</th><th class="z">Size</th><th>Assigned to</th><th class="st"></th></tr></thead>
           <tbody>
-            <tr v-for="s in g.shown" :key="s.id" :class="status(s)" tabindex="0" @click="openSinglet = s.id" @keydown.enter="openSinglet = s.id">
+            <tr v-for="s in g.shown" :key="s.id" :class="[status(s), { picked: picked.has(s.id) }]" tabindex="0" @click="onRow(s)" @keydown.enter="onRow(s)" @keydown.space.prevent="selecting && onRow(s)">
+              <td v-if="selecting" class="ck"><input type="checkbox" :checked="picked.has(s.id)" :aria-label="`Select ${s.color}${s.number}`" tabindex="-1" @click.stop="togglePick(s.id)" /></td>
               <td class="cn mono">{{ s.color }}{{ s.number }}</td>
               <td class="z" @click.stop @keydown.stop>
                 <select class="zsel" :value="s.size ?? ''" :aria-label="`Size of ${s.color}${s.number}`" @change="setSize(s, $event.target)">
@@ -135,7 +191,7 @@ async function setSize(s, select) {
                   <option v-for="z in SIZES" :key="z" :value="z">{{ z }}</option>
                 </select>
               </td>
-              <td class="who">{{ who(s) || 'free' }}</td>
+              <td class="who">{{ who(s) || '–' }}</td>
               <td class="st"><span v-if="s.is_out" class="outmark">OUT</span></td>
             </tr>
           </tbody>
@@ -233,7 +289,14 @@ td.z { padding-top: 0.15rem; padding-bottom: 0.15rem; }
 tbody tr { cursor: pointer; }
 tbody tr:nth-child(even) td { background: var(--zebra); }
 @media (hover: hover) { tbody tr:hover td { background: var(--red-tint); } }
-tr.rack .who { color: var(--good); font-style: italic; }
+tr.rack .who { color: var(--faint); }
+.selbar { position: sticky; top: 48px; z-index: 6; display: flex; align-items: center; gap: 0.5rem 0.9rem; flex-wrap: wrap; padding: 0.5rem 0.7rem; margin-bottom: 1rem; background: var(--ink); color: #fff; }
+.selbar .hint { color: #bbb; }
+.selbar button:not(.primary) { background: transparent; color: #fff; border-color: #777; }
+.selbar button:not(.primary):hover:not(:disabled) { background: var(--ink-2); }
+.ck { width: 2rem; text-align: center; padding-left: 0.3rem; padding-right: 0; }
+.ck input { width: 1rem; height: 1rem; accent-color: var(--red); cursor: pointer; margin: 0; vertical-align: middle; }
+tr.picked td { background: var(--red-tint) !important; }
 tr.out td { background: var(--paper-3) !important; }
 .outmark { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.05em; background: var(--ink); color: #fff; padding: 0.05rem 0.3rem; }
 .none { padding: 0.6rem 0; }

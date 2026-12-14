@@ -42,8 +42,13 @@ export function createSupabaseApi(client) {
     async updateSinglets(ids, patch) {
       if (ids.length) unwrap(await client.from('singlet_singlets').update(patch).in('id', ids))
     },
-    async deleteSinglet(id) {
-      unwrap(await client.from('singlet_singlets').delete().eq('id', id))
+    // Returns how many were actually deleted. Batched so the request URL stays short.
+    async deleteSinglets(ids) {
+      let n = 0
+      for (let i = 0; i < ids.length; i += 100) {
+        n += unwrap(await client.from('singlet_singlets').delete().in('id', ids.slice(i, i + 100)).select('id')).length
+      }
+      return n
     },
 
     async addCoach(email) {
