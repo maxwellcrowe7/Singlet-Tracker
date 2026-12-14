@@ -6,8 +6,8 @@ import Modal from '../components/Modal.vue'
 import WrestlerDialog from '../components/WrestlerDialog.vue'
 import SingletDialog from '../components/SingletDialog.vue'
 import { state, rows, counts, setOut, act, toast } from '../data/store.js'
-import { COLORS, label, parseId } from '../domain/singlets.js'
-import { SORTS, sortRows, matches, lastFirst, parseRoster, dedupeAgainst } from '../domain/roster.js'
+import { COLORS, SIZES, label, parseId } from '../domain/singlets.js'
+import { SORTS, sortRows, matches, lastFirst, parseRoster, dedupeAgainst, fullName } from '../domain/roster.js'
 
 const saved = JSON.parse(localStorage.getItem('singlet-sheet-view') || '{}')
 const sort = ref(SORTS.includes(saved.sort) ? saved.sort : 'last')
@@ -27,7 +27,7 @@ const q = ref('')
 const searchBox = ref(null)
 const list = computed(() => sortRows(rows.value.filter((r) => FILTERS[filter.value].test(r) && matches(r, q.value)), sort.value))
 const ofColor = (r, code) => r.singlets.filter((s) => s.color === code)
-const shownName = (w) => (sort.value === 'first' ? w.name : lastFirst(w.name))
+const shownName = (w) => (sort.value === 'first' ? w.name : lastFirst(w))
 const sizeOff = (s, w) => s.size && w.size && s.size !== w.size
 
 // A searched ID that no wrestler has: say where it is.
@@ -64,22 +64,44 @@ function onWrestlerClose(newId) {
 }
 
 // ---------- paste roster ----------
+// Paste once; the rows show as an editable list to fix before adding.
 const pasting = ref(false)
 const pasted = ref('')
-const parsed = computed(() => {
-  const { rows: got, skipped } = parseRoster(pasted.value)
-  return { ...dedupeAgainst(state.wrestlers, got), skipped }
+const draft = ref([])
+const skipped = ref([])
+watch(pasted, (text) => {
+  const { rows: got, skipped: bad } = parseRoster(text)
+  draft.value = got.map((r) => ({ first: r.first_name, last: r.last_name, size: r.size ?? '' }))
+  skipped.value = bad
 })
+const existing = computed(() => new Set(state.wrestlers.map((w) => w.name.toLowerCase())))
+const isDupe = (d) => existing.value.has(fullName(d.first, d.last).toLowerCase())
+const toAdd = computed(() => {
+  const rowsOut = draft.value
+    .filter((d) => (d.first.trim() || d.last.trim()) && !isDupe(d))
+    .map((d) => ({ first_name: d.first.trim(), last_name: d.last.trim(), name: fullName(d.first, d.last), size: d.size || null }))
+  return dedupeAgainst([], rowsOut).fresh
+})
+const dupeCount = computed(() => draft.value.filter(isDupe).length)
+function swapNames() {
+  draft.value = draft.value.map((d) => ({ ...d, first: d.last, last: d.first }))
+}
+function startOver() {
+  pasted.value = ''
+}
+function closePaste() {
+  pasting.value = false
+  pasted.value = ''
+}
 const busy = ref(false)
 async function addPasted() {
-  const add = parsed.value.fresh
+  const add = toAdd.value
   if (!add.length) return
   busy.value = true
   try {
     await act((api) => api.addWrestlers(add))
     toast(`Added ${add.length} wrestler${add.length === 1 ? '' : 's'}`)
-    pasting.value = false
-    pasted.value = ''
+    closePaste()
   } finally {
     busy.value = false
   }
@@ -155,7 +177,7 @@ async function addPasted() {
               :title="`${label(s)}${s.size ? `, size ${s.size}` : ''}: ${s.is_out ? 'out. Tap to check in' : 'on the rack. Tap to check out'}`"
               @click="toggle(s, r.wrestler)"
             >
-              {{ s.number }}<span v-if="sizeOff(s, r.wrestler)" class="off">{{ s.size }}</span><span v-if="s.is_out" class="o">out</span>
+              {{ s.color }}{{ s.number }}<span v-if="sizeOff(s, r.wrestler)" class="off">{{ s.size }}</span><span v-if="s.is_out" class="o">out</span>
             </button>
             <button v-if="!ofColor(r, c.code).length" class="add" :aria-label="`Assign a ${c.name.toLowerCase()} singlet to ${r.wrestler.name}`" @click="editWrestler(r.wrestler.id, c.code)">+</button>
           </td>
@@ -175,26 +197,45 @@ async function addPasted() {
     <WrestlerDialog v-if="openWrestler !== undefined" :wrestler-id="openWrestler" :color="openColor" @close="onWrestlerClose" />
     <SingletDialog v-if="openSinglet" :singlet-id="openSinglet" @close="openSinglet = null" @open-wrestler="(id) => ((openSinglet = null), editWrestler(id))" />
 
-    <Modal v-if="pasting" title="Paste roster" wide @close="pasting = false">
-      <p class="hint">
-        One wrestler per line, straight from Matboss or a spreadsheet. Add a size after the name if you have it:
-        <span class="mono">Jake Smith, M</span>. <span class="mono">Last, First</span> works too. Names already on the sheet are skipped.
-      </p>
-      <textarea v-model="pasted" rows="10" placeholder="Jake Smith, M&#10;Garcia, Owen, L&#10;Ava Nguyen" autofocus />
-      <div v-if="pasted.trim()" class="preview">
+    <Modal v-if="pasting" title="Paste roster" wide @close="closePaste">
+      <template v-if="!draft.length">
         <p class="hint">
-          {{ parsed.fresh.length }} new<template v-if="parsed.dupes.length"> · {{ parsed.dupes.length }} already on the sheet</template><template v-if="parsed.skipped.length"> · {{ parsed.skipped.length }} couldn't read: {{ parsed.skipped.slice(0, 3).join(' / ') }}</template>
+          In Matboss or your spreadsheet, select the columns with first name, last name and size, copy them (Cmd+C),
+          then click in the box below and paste (Cmd+V). Size is optional. A full name in one column works too.
         </p>
-        <div v-if="parsed.fresh.length" class="table-wrap prev">
+        <textarea v-model="pasted" class="pastebox" rows="8" placeholder="Paste here" autofocus spellcheck="false" />
+        <p v-if="skipped.length" class="hint">Couldn't find any names in that. Check that the copied columns include names.</p>
+      </template>
+
+      <template v-else>
+        <div class="prevhead">
+          <span><span class="mono">{{ draft.length }}</span> rows found<template v-if="dupeCount"> · {{ dupeCount }} already on the sheet (skipped)</template></span>
+          <span class="spacer" />
+          <button type="button" class="small" @click="swapNames">Swap first and last</button>
+          <button type="button" class="ghost small" @click="startOver">Paste again</button>
+        </div>
+        <p class="hint">Check the names and sizes. You can fix anything here before adding.</p>
+        <div class="table-wrap prev">
           <table>
-            <thead><tr><th>Name</th><th>Size</th></tr></thead>
+            <thead><tr><th>First name</th><th>Last name</th><th class="sz">Size</th><th class="rm"></th></tr></thead>
             <tbody>
-              <tr v-for="(r, i) in parsed.fresh.slice(0, 80)" :key="i"><td>{{ r.name }}</td><td class="mono">{{ r.size }}</td></tr>
+              <tr v-for="(d, i) in draft" :key="i" :class="{ dupe: isDupe(d) }">
+                <td><input v-model="d.first" maxlength="40" :aria-label="`First name, row ${i + 1}`" /></td>
+                <td><input v-model="d.last" maxlength="39" :aria-label="`Last name, row ${i + 1}`" /></td>
+                <td class="sz">
+                  <select v-model="d.size" :aria-label="`Size, row ${i + 1}`">
+                    <option value="">–</option>
+                    <option v-for="z in SIZES" :key="z" :value="z">{{ z }}</option>
+                  </select>
+                </td>
+                <td class="rm"><button type="button" class="ghost small" :aria-label="`Remove row ${i + 1}`" @click="draft.splice(i, 1)">Remove</button></td>
+              </tr>
             </tbody>
           </table>
         </div>
-      </div>
-      <button class="primary" :disabled="busy || !parsed.fresh.length" @click="addPasted">Add {{ parsed.fresh.length || '' }} wrestler{{ parsed.fresh.length === 1 ? '' : 's' }}</button>
+        <p v-if="skipped.length" class="hint">Skipped {{ skipped.length }} line{{ skipped.length === 1 ? '' : 's' }} with no name: {{ skipped.slice(0, 3).join(' / ') }}</p>
+        <button class="primary" :disabled="busy || !toAdd.length" @click="addPasted">Add {{ toAdd.length }} wrestler{{ toAdd.length === 1 ? '' : 's' }}</button>
+      </template>
     </Modal>
   </div>
 </template>
@@ -223,7 +264,7 @@ thead th { position: sticky; top: 48px; z-index: 5; padding: 0; border-bottom: 0
 .by { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--muted); }
 
 tbody tr:nth-child(even) td { background: var(--zebra); }
-tbody tr:hover td { background: var(--red-tint); }
+@media (hover: hover) { tbody tr:hover td { background: var(--red-tint); } }
 td { padding: 0.25rem 0.6rem; height: 42px; }
 td.name { padding-left: 0.3rem; }
 .nm { border: 0; background: none; padding: 0.3rem; text-align: left; font-weight: 600; font-size: 1rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
@@ -249,9 +290,16 @@ tr:hover .add, .add:focus-visible { opacity: 1; }
 .add:hover:not(:disabled) { color: var(--ink); background: none; }
 .foot { margin-top: 0.7rem; }
 
-.prev { max-height: 240px; overflow-y: auto; margin-bottom: 0.8rem; }
-.prev td, .prev th { padding: 0.3rem 0.6rem; }
-textarea { margin: 0.4rem 0 0.6rem; }
+.pastebox { margin: 0.4rem 0 0.6rem; white-space: pre; overflow: auto; tab-size: 4; font-size: 0.9rem; }
+.prevhead { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.4rem; }
+.prev { max-height: 46vh; overflow-y: auto; margin-bottom: 0.8rem; }
+.prev th { position: sticky; top: 0; z-index: 1; }
+.prev td { padding: 0.2rem 0.3rem; }
+.prev th { padding: 0.35rem 0.4rem; }
+.prev input, .prev select { width: 100%; padding: 0.3rem 0.4rem; }
+.prev .sz { width: 5.2rem; }
+.prev .rm { width: 5.4rem; text-align: right; }
+.prev tr.dupe input, .prev tr.dupe select { color: var(--faint); text-decoration: line-through; }
 
 @media (max-width: 720px) {
   .page-head .actions { margin-left: 0; }

@@ -5,7 +5,7 @@ import Modal from './Modal.vue'
 import SingletChip from './SingletChip.vue'
 import { state, act, setOut, toast, singletsByWrestler, wrestlerById } from '../data/store.js'
 import { COLORS, SIZES, label, parseId, compareSinglets, sizeRank } from '../domain/singlets.js'
-import { normalizeName } from '../domain/roster.js'
+import { nameParts, fullName } from '../domain/roster.js'
 
 const props = defineProps({ wrestlerId: { type: String, default: null }, color: { type: String, default: null } })
 const emit = defineEmits(['close'])
@@ -14,25 +14,30 @@ const wrestler = computed(() => (props.wrestlerId ? wrestlerById.value.get(props
 const isNew = computed(() => !props.wrestlerId)
 // Another coach deleted them: close.
 watch(wrestler, (w) => !isNew.value && !w && emit('close'))
-const form = ref({ name: '', size: '', notes: '' })
+const form = ref({ first: '', last: '', size: '', notes: '' })
 watch(
   () => props.wrestlerId,
   () => {
     const w = wrestler.value
-    form.value = { name: w?.name ?? '', size: w?.size ?? '', notes: w?.notes ?? '' }
+    const { first, last } = w ? nameParts(w) : { first: '', last: '' }
+    form.value = { first, last, size: w?.size ?? '', notes: w?.notes ?? '' }
   },
   { immediate: true },
 )
 const dirty = computed(() => {
   const w = wrestler.value
-  if (!w) return Boolean(form.value.name.trim())
-  return ['name', 'size', 'notes'].some((k) => (form.value[k] ?? '').trim() !== (w[k] ?? ''))
+  const f = form.value
+  if (!w) return Boolean(f.first.trim() || f.last.trim())
+  const { first, last } = nameParts(w)
+  return f.first.trim() !== first || f.last.trim() !== last || (f.size || null) !== (w.size ?? null) || f.notes.trim() !== (w.notes ?? '')
 })
 
 const busy = ref(false)
 async function save() {
   const patch = {
-    name: normalizeName(form.value.name),
+    first_name: form.value.first.trim(),
+    last_name: form.value.last.trim(),
+    name: fullName(form.value.first, form.value.last),
     size: form.value.size || null,
     notes: form.value.notes.trim() || null,
   }
@@ -127,14 +132,21 @@ const freeCount = (code) => state.singlets.filter((s) => !s.wrestler_id && s.col
 <template>
   <Modal :title="isNew ? 'Add wrestler' : wrestler?.name ?? 'Wrestler'" @close="emit('close')">
     <form @submit.prevent="save">
-      <div class="field">
-        <label for="w-name">Name</label>
-        <input id="w-name" v-model="form.name" maxlength="80" required :autofocus="isNew" placeholder="First Last" />
+      <div class="two">
+        <div class="field">
+          <label for="w-first">First name</label>
+          <input id="w-first" v-model="form.first" maxlength="40" :autofocus="isNew" autocomplete="off" autocapitalize="words" />
+        </div>
+        <div class="field">
+          <label for="w-last">Last name</label>
+          <input id="w-last" v-model="form.last" maxlength="39" autocomplete="off" autocapitalize="words" />
+        </div>
       </div>
       <div class="field">
         <label for="w-size">Size</label>
         <select id="w-size" v-model="form.size">
           <option value="">Not set</option>
+          <option v-if="form.size && !SIZES.includes(form.size)" :value="form.size">{{ form.size }}</option>
           <option v-for="z in SIZES" :key="z" :value="z">{{ z }}</option>
         </select>
       </div>

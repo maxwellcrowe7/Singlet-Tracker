@@ -7,7 +7,7 @@ const KEY = 'singlet-tracker-demo'
 const ME = { id: 'demo-coach', email: 'coach@demo.team' }
 
 const FIRST = ['Jake', 'Owen', 'Liam', 'Mason', 'Eli', 'Noah', 'Caleb', 'Ava', 'Gavin', 'Isaac', 'Ty', 'Brody', 'Kaden', 'Luis', 'Mia', 'Drew', 'Cole', 'Wyatt', 'Sam', 'Reese', 'Hunter', 'Nate', 'Aiden', 'Grace', 'Logan', 'Carter', 'Jonah', 'Zoe', 'Miles', 'Rory', 'Ben', 'Dom', 'Abby', 'Trey', 'Max', 'Lane']
-const LAST = ['Smith', 'Garcia', 'Nguyen', 'Miller', 'Ortiz', 'Brown', 'Kowalski', 'Davis', 'Hughes', 'Patel', 'Reyes', 'Larson', 'Fischer', 'Morales', 'Kim', 'Novak', 'Anderson', 'Bauer', 'Price', 'Olsen', 'Jensen', 'Ward', 'Schmidt', 'Lopez', 'Becker', 'Hayes', 'Diaz', 'Young', 'Carlson', 'Murphy', 'Ross', 'Foster', 'Wagner', 'Ellis', 'Grant', 'Stone']
+const LAST = ['Smith', 'Van Dyke', 'Nguyen', 'Miller', 'Ortiz', 'Brown', 'Kowalski', 'Davis', 'Hughes', 'Patel', 'Reyes', 'Larson', 'Fischer', 'Morales', 'Kim', 'Novak', 'Anderson', 'Bauer', 'Price', 'Olsen', 'Jensen', 'Ward', 'Schmidt', 'Lopez', 'Becker', 'Hayes', 'Diaz', 'Young', 'Carlson', 'Murphy', 'Ross', 'Foster', 'Wagner', 'Ellis', 'Grant', 'Stone']
 const WEIGHTS = ['106', '113', '120', '126', '132', '138', '144', '150', '157', '165', '175', '190', '215', 'HWT']
 const SIZES_BY_WEIGHT = { 106: 'XS', 113: 'XS', 120: 'S', 126: 'S', 132: 'S', 138: 'M', 144: 'M', 150: 'M', 157: 'L', 165: 'L', 175: 'L', 190: 'XL', 215: '2XL', HWT: '3XL' }
 
@@ -19,6 +19,8 @@ const now = () => new Date().toISOString()
 function sample() {
   const wrestlers = FIRST.map((f, i) => ({
     id: uid(),
+    first_name: f,
+    last_name: LAST[i],
     name: `${f} ${LAST[i]}`,
     size: SIZES_BY_WEIGHT[WEIGHTS[i % WEIGHTS.length]],
     notes: null,
@@ -89,7 +91,7 @@ export function createDemoApi() {
     },
 
     async addWrestlers(rows) {
-      const added = rows.map((r) => ({ id: uid(), size: null, notes: null, created_at: now(), ...r }))
+      const added = rows.map((r) => ({ id: uid(), first_name: '', last_name: '', size: null, notes: null, created_at: now(), ...r }))
       db.wrestlers.push(...added)
       save()
       return copy(added)

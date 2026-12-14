@@ -1,11 +1,26 @@
+<script>
+let openCount = 0
+function lockScroll(delta) {
+  openCount = Math.max(0, openCount + delta)
+  document.body.style.overflow = openCount ? 'hidden' : ''
+}
+</script>
+
 <script setup>
 import { onMounted, onBeforeUnmount } from 'vue'
 
 defineProps({ title: { type: String, default: '' }, wide: { type: Boolean, default: false } })
 const emit = defineEmits(['close'])
 const onKey = (e) => e.key === 'Escape' && emit('close')
-onMounted(() => document.addEventListener('keydown', onKey))
-onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
+// Keep the page behind from scrolling while any window is open.
+onMounted(() => {
+  document.addEventListener('keydown', onKey)
+  lockScroll(1)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', onKey)
+  lockScroll(-1)
+})
 </script>
 
 <template>

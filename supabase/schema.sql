@@ -16,13 +16,18 @@ $$;
 -- ---------- wrestlers ----------
 create table if not exists public.singlet_wrestlers (
   id uuid primary key default gen_random_uuid(),
-  name text not null check (length(trim(name)) between 1 and 80),
+  name text not null check (length(trim(name)) between 1 and 80),  -- "First Last", kept for display and history
+  first_name text not null default '',
+  last_name text not null default '',
   size text,
   notes text,
   created_at timestamptz not null default now()
 );
 -- Wrestler's current size. (Added after the first version of this file; safe on either.)
 alter table public.singlet_wrestlers add column if not exists size text;
+-- First/last name boxes (2026-12-13; see migrations-2026-12-13-first-last-names.sql).
+alter table public.singlet_wrestlers add column if not exists first_name text not null default '';
+alter table public.singlet_wrestlers add column if not exists last_name text not null default '';
 
 -- ---------- singlets ----------
 create table if not exists public.singlet_singlets (

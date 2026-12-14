@@ -1,35 +1,42 @@
 // Wrestler names, sorting, pasted rosters and search. Pure helpers only.
+// A wrestler has first_name and last_name, plus `name` ("First Last") kept for display and history.
 
 import { parseId, normalizeSize, sizeRank, COLOR_CODES } from './singlets.js'
 
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim()
 
-// "Smith, Jake" → "Jake Smith". Names are stored first-name-first.
-export function normalizeName(raw) {
+export const fullName = (first, last) => clean(`${first ?? ''} ${last ?? ''}`)
+
+// Split a typed full name: "Smith, Jake" or "Jake Smith" → { first: 'Jake', last: 'Smith' }.
+export function splitName(raw) {
   const name = clean(raw)
   const m = name.match(/^([^,]+),\s*(.+)$/)
-  return m ? `${m[2]} ${m[1]}` : name
+  if (m) return { first: clean(m[2]), last: clean(m[1]) }
+  const parts = name.split(' ')
+  return parts.length < 2 ? { first: '', last: name } : { first: parts.slice(0, -1).join(' '), last: parts[parts.length - 1] }
 }
 
-export function lastName(name) {
-  const parts = clean(name).split(' ')
-  return parts[parts.length - 1] ?? ''
+// First and last for a stored wrestler (older rows may only have `name`).
+export function nameParts(w) {
+  if (w?.first_name || w?.last_name) return { first: clean(w.first_name), last: clean(w.last_name) }
+  return splitName(w?.name)
 }
 
-export const lastFirst = (name) => {
-  const parts = clean(name).split(' ')
-  return parts.length < 2 ? clean(name) : `${parts[parts.length - 1]}, ${parts.slice(0, -1).join(' ')}`
+export function lastFirst(w) {
+  const { first, last } = nameParts(w)
+  return first && last ? `${last}, ${first}` : first || last
 }
 
 const byText = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true })
 
-// One pasted line per wrestler. Columns split by tabs (from a spreadsheet) or commas:
-//   Jake Smith        → name only
-//   Jake Smith, M     → name, size
-//   Smith, Jake, M    → "Last, First" when the second part is a word and not a size
-// A header row (e.g. "Last  First  Size") sets which column is which. Returns { rows, skipped }.
+// One pasted line per wrestler. Columns split by tabs (copied from a spreadsheet) or commas.
+//   First <tab> Last <tab> Size     → spreadsheet columns (a header row is optional)
+//   Jake Smith, M                   → full name, size
+//   Smith, Jake, M                  → "Last, First" when the second part is a word and not a size
+// A header row (e.g. "Last  First  Size") says which column is which.
+// Returns { rows: [{ first_name, last_name, name, size }], skipped }.
 const HEADER = {
-  name: /^(name|wrestler|full\s*name)$/i,
+  name: /^(name|wrestler|full\s*name|athlete)$/i,
   first: /^first(\s*name)?$/i,
   last: /^last(\s*name)?$/i,
   size: /^(size|singlet\s*size)$/i,
@@ -41,7 +48,7 @@ function readHeader(cols) {
     const key = Object.keys(HEADER).find((k) => HEADER[k].test(c))
     if (key && map[key] === undefined) map[key] = i
   })
-  const named = map.name !== undefined || (map.first !== undefined && map.last !== undefined)
+  const named = map.name !== undefined || map.first !== undefined || map.last !== undefined
   return named ? map : null
 }
 
@@ -50,10 +57,10 @@ export function parseRoster(text) {
   const skipped = []
   let header = null
   for (const raw of String(text ?? '').split(/\r?\n/)) {
-    const line = raw.trim()
-    if (!line) continue
-    const tabbed = line.includes('\t')
-    const cols = (tabbed ? line.split('\t') : line.split(',')).map(clean)
+    if (!raw.trim()) continue
+    const tabbed = raw.includes('\t')
+    const cols = (tabbed ? raw.split('\t') : raw.split(',')).map(clean)
+    if (cols.every((c) => !c)) continue
 
     const h = readHeader(cols)
     if (h) {
@@ -61,29 +68,36 @@ export function parseRoster(text) {
       continue
     }
 
-    let name
+    let first = ''
+    let last = ''
     let size = null
-    // A header only describes lines split the same way (a spreadsheet paste is all tabs).
     if (header && header.tabbed === tabbed) {
+      // A header only describes lines split the same way (a spreadsheet paste is all tabs).
       const at = (k) => (header[k] === undefined ? '' : cols[header[k]] ?? '')
-      name = header.name !== undefined ? normalizeName(at('name')) : `${at('first')} ${at('last')}`
+      if (header.name !== undefined) ({ first, last } = splitName(at('name')))
+      if (header.first !== undefined) first = at('first')
+      if (header.last !== undefined) last = at('last')
       size = normalizeSize(at('size'))
     } else {
-      name = cols[0]
-      let rest = cols.slice(1)
-      const word = rest[0] ?? ''
-      if (!tabbed && !cols[0].includes(' ') && word && !/\d/.test(word) && !normalizeSize(word)) {
-        name = `${word} ${cols[0]}`
-        rest = rest.slice(1)
-      }
-      size = rest.map(normalizeSize).find(Boolean) ?? null
+      // Name parts are the text columns; numbers (weights, grades) and sizes are not.
+      const words = cols.filter((c) => c && !/\d/.test(c) && !normalizeSize(c))
+      size = cols.map(normalizeSize).filter(Boolean).at(-1) ?? null
+      if (tabbed && words.length >= 2 && !words[0].includes(' ')) {
+        // Spreadsheet without a header: first name column, then last name column.
+        ;[first, last] = words
+      } else if (!tabbed && words.length >= 2) {
+        // "Smith, Jake" or "Van Dyke, Jake"
+        ;[last, first] = words
+      } else ({ first, last } = splitName(words[0] ?? ''))
     }
-    name = clean(name)
+    first = clean(first).slice(0, 40)
+    last = clean(last).slice(0, 39)
+    const name = fullName(first, last)
     if (!name || /\d/.test(name)) {
-      skipped.push(line)
+      skipped.push(raw.trim())
       continue
     }
-    rows.push({ name, size })
+    rows.push({ first_name: first, last_name: last, name, size })
   }
   return { rows, skipped }
 }
@@ -112,10 +126,11 @@ export const SORTS = ['last', 'first', 'size', ...COLOR_CODES]
 
 // rows: [{ wrestler, singlets: [...] }]. Ties fall back to last name.
 export function sortRows(rows, sort) {
-  const byLast = (a, b) => byText(lastName(a.wrestler.name), lastName(b.wrestler.name)) || byText(a.wrestler.name, b.wrestler.name)
+  const key = new Map(rows.map((r) => [r, nameParts(r.wrestler)]))
+  const byLast = (a, b) => byText(key.get(a).last, key.get(b).last) || byText(key.get(a).first, key.get(b).first)
   let primary = byLast
   let missing = null
-  if (sort === 'first') primary = (a, b) => byText(a.wrestler.name, b.wrestler.name)
+  if (sort === 'first') primary = (a, b) => byText(key.get(a).first, key.get(b).first) || byLast(a, b)
   else if (sort === 'size') {
     missing = (r) => !r.wrestler.size
     primary = (a, b) => sizeRank(a.wrestler.size) - sizeRank(b.wrestler.size)

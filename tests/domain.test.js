@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { parseId, compareSinglets, rangeToAdd, status, label, normalizeSize } from '../src/domain/singlets.js'
-import { parseRoster, normalizeName, sortRows, matches, dedupeAgainst, lastFirst } from '../src/domain/roster.js'
+import { parseRoster, splitName, sortRows, matches, dedupeAgainst, lastFirst } from '../src/domain/roster.js'
 
 describe('singlet ids', () => {
   it('parses loose input', () => {
@@ -31,29 +31,45 @@ describe('singlet ids', () => {
 })
 
 describe('roster paste', () => {
-  it('reads names and sizes', () => {
-    const { rows, skipped } = parseRoster('Jake Smith, M\nSmith, Anna, xl\n\nLi, Bo\nTom Brown, medium\nCal Ray\t2xl\n123')
-    expect(rows).toEqual([
-      { name: 'Jake Smith', size: 'M' },
-      { name: 'Anna Smith', size: 'XL' },
-      { name: 'Bo Li', size: null },
-      { name: 'Tom Brown', size: 'M' },
-      { name: 'Cal Ray', size: '2XL' },
+  const short = (rows) => rows.map((r) => [r.first_name, r.last_name, r.size])
+
+  it('reads full names and sizes', () => {
+    const { rows, skipped } = parseRoster('Jake Smith, M\nSmith, Anna, xl\n\nLi, Bo\nTom Brown, medium\n123')
+    expect(short(rows)).toEqual([
+      ['Jake', 'Smith', 'M'],
+      ['Anna', 'Smith', 'XL'],
+      ['Bo', 'Li', null],
+      ['Tom', 'Brown', 'M'],
     ])
+    expect(rows[0].name).toBe('Jake Smith')
     expect(skipped).toEqual(['123'])
   })
 
-  it('uses a header row to map spreadsheet columns', () => {
-    const { rows } = parseRoster('Last\tFirst\tWeight\tSize\nSmith\tJake\t126\tS\nLi\tBo\t132\t')
-    expect(rows).toEqual([
-      { name: 'Jake Smith', size: 'S' },
-      { name: 'Bo Li', size: null },
+  it('reads a spreadsheet of first, last, size with or without a header', () => {
+    expect(short(parseRoster('Jake\tSmith\tM\nBo\tVan Dyke\t2xl\n\t\t').rows)).toEqual([
+      ['Jake', 'Smith', 'M'],
+      ['Bo', 'Van Dyke', '2XL'],
+    ])
+    expect(short(parseRoster('Last\tFirst\tWeight\tSize\nSmith\tJake\t126\tS\nLi\tBo\t132\t').rows)).toEqual([
+      ['Jake', 'Smith', 'S'],
+      ['Bo', 'Li', null],
     ])
   })
 
-  it('flips Last, First', () => {
-    expect(normalizeName('Smith,  Jake')).toBe('Jake Smith')
-    expect(lastFirst('Mary Ann Jones')).toBe('Jones, Mary Ann')
+  it('ignores weight columns and handles odd spreadsheet rows', () => {
+    expect(short(parseRoster('Jake Smith\t106\tM\nJake Smith\tYM\nAnn\tLee\t126\tsmall\nVan Dyke, Jake, M').rows)).toEqual([
+      ['Jake', 'Smith', 'M'],
+      ['Jake', 'Smith', null],
+      ['Ann', 'Lee', 'S'],
+      ['Jake', 'Van Dyke', 'M'],
+    ])
+  })
+
+  it('splits typed names', () => {
+    expect(splitName('Smith,  Jake')).toEqual({ first: 'Jake', last: 'Smith' })
+    expect(splitName('Mary Ann Jones')).toEqual({ first: 'Mary Ann', last: 'Jones' })
+    expect(lastFirst({ first_name: 'Bo', last_name: 'Van Dyke', name: 'Bo Van Dyke' })).toBe('Van Dyke, Bo')
+    expect(lastFirst({ name: 'Jake Smith' })).toBe('Smith, Jake')
   })
 
   it('skips names already on the roster', () => {
@@ -74,6 +90,11 @@ describe('sorting and search', () => {
     expect(names(sortRows(rows, 'size'))).toEqual(['Cy Cole', 'Al Young', 'Zed Adams', 'Bo Cole'])
   })
 
+  it('uses stored last names for multi-word surnames', () => {
+    const list = [{ wrestler: { name: 'Bo Van Dyke', first_name: 'Bo', last_name: 'Van Dyke' }, singlets: [] }, { wrestler: { name: 'Al Zed', first_name: 'Al', last_name: 'Zed' }, singlets: [] }, { wrestler: { name: 'Cy Adams' }, singlets: [] }]
+    expect(names(sortRows(list, 'last'))).toEqual(['Cy Adams', 'Bo Van Dyke', 'Al Zed'])
+  })
+
   it('sorts by a singlet color in rack order, people without one last', () => {
     expect(names(sortRows(rows, 'R'))).toEqual(['Cy Cole', 'Al Young', 'Zed Adams', 'Bo Cole'])
     expect(names(sortRows(rows, 'B'))).toEqual(['Cy Cole', 'Zed Adams', 'Bo Cole', 'Al Young'])
@@ -81,7 +102,7 @@ describe('sorting and search', () => {
   })
 
   it('normalizes sizes', () => {
-    expect(['m', 'Medium', 'xxl', '2xl', 'huge', ''].map(normalizeSize)).toEqual(['M', 'M', '2XL', '2XL', null, null])
+    expect(['m', 'Medium', 'xxl', '2xl', 'YM', 'huge', ''].map(normalizeSize)).toEqual(['M', 'M', '2XL', '2XL', null, null, null])
   })
 
   it('matches name parts, singlet ids and bare numbers', () => {

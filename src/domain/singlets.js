@@ -9,8 +9,8 @@ export const COLORS = [
 export const COLOR_CODES = COLORS.map((c) => c.code)
 export const colorName = (code) => COLORS.find((c) => c.code === code)?.name ?? code
 
-// Common sizes, smallest first, for the size picker and for sorting by size.
-export const SIZES = ['YS', 'YM', 'YL', 'XS', 'S', 'M', 'L', 'XL', '2XL', '3XL']
+// Sizes, smallest first, for the size pickers and for sorting by size.
+export const SIZES = ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL']
 
 export const label = (s) => `${s.color}${s.number}`
 
@@ -26,7 +26,7 @@ export function compareSinglets(a, b) {
 }
 
 // "m", "Medium", "xxl", "2xl" → "M", "M", "2XL", "2XL". Anything that isn't a size → null.
-const SIZE_WORDS = { SMALL: 'S', MEDIUM: 'M', MED: 'M', LARGE: 'L', XXL: '2XL', XXXL: '3XL', 'X-LARGE': 'XL', 'YOUTH S': 'YS', 'YOUTH M': 'YM', 'YOUTH L': 'YL' }
+const SIZE_WORDS = { 'X-SMALL': 'XS', 'EXTRA SMALL': 'XS', SMALL: 'S', SM: 'S', MEDIUM: 'M', MED: 'M', MD: 'M', LARGE: 'L', LG: 'L', 'X-LARGE': 'XL', 'EXTRA LARGE': 'XL', XXL: '2XL', 'XX-LARGE': '2XL', XXXL: '3XL', 'XXX-LARGE': '3XL' }
 export function normalizeSize(text) {
   const t = String(text ?? '').trim().toUpperCase().replace(/\s+/g, ' ')
   if (!t) return null

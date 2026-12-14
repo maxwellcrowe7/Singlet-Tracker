@@ -25,43 +25,67 @@ const groups = computed(() =>
 )
 
 const owner = (s) => (s.wrestler_id ? wrestlerById.value.get(s.wrestler_id)?.name : '')
-const who = (s) => (s.wrestler_id ? lastFirst(owner(s) ?? '') : '')
+const who = (s) => (s.wrestler_id ? lastFirst(wrestlerById.value.get(s.wrestler_id)) : '')
 const showCount = (key) => state.singlets.filter((s) => (key === 'all' || status(s) === key) && (!size.value || s.size === size.value)).length
 
 const openSinglet = ref(null)
 const openWrestler = ref(undefined)
 
 // ---------- add singlets ----------
+// Pick a color and number range, then a size for each number (or one size for all).
 const adding = ref(false)
-const add = ref({ color: 'R', from: 1, to: 20, size: '' })
-const preview = computed(() => rangeToAdd(state.singlets, add.value.color, Number(add.value.from), Number(add.value.to), add.value.size))
+const add = ref({ color: 'R', from: 1, to: 20, sizes: {} })
+const preview = computed(() =>
+  rangeToAdd(state.singlets, add.value.color, Number(add.value.from), Number(add.value.to)).map((r) => ({ ...r, size: add.value.sizes[r.number] || null })),
+)
+const tooMany = computed(() => Math.abs(Number(add.value.to) - Number(add.value.from)) >= 200)
+const unsized = computed(() => preview.value.filter((r) => !r.size).length)
+function setAll(size) {
+  for (const r of preview.value) add.value.sizes[r.number] = size
+}
+function setOne(n, size) {
+  add.value.sizes[n] = add.value.sizes[n] === size ? '' : size
+}
 const busy = ref(false)
 async function addRange() {
-  if (!preview.value.length) return
+  if (!preview.value.length || tooMany.value) return
   busy.value = true
+  const rows = preview.value
   try {
-    await act((api) => api.addSinglets(preview.value))
-    toast(`Added ${preview.value.length} singlet${preview.value.length === 1 ? '' : 's'}`)
+    await act((api) => api.addSinglets(rows))
+    toast(`Added ${rows.length} singlet${rows.length === 1 ? '' : 's'}`)
     adding.value = false
   } finally {
     busy.value = false
   }
 }
+const nextFree = (color) => Math.max(0, ...state.singlets.filter((s) => s.color === color).map((s) => s.number)) + 1
 function startAdd(color = 'R') {
-  const max = Math.max(0, ...state.singlets.filter((s) => s.color === color).map((s) => s.number))
-  add.value = { color, from: max + 1, to: max + 10, size: '' }
+  const from = nextFree(color)
+  add.value = { color, from, to: from + 9, sizes: {} }
   adding.value = true
 }
 watch(
   () => add.value.color,
   (color) => {
     if (!adding.value) return
-    const max = Math.max(0, ...state.singlets.filter((s) => s.color === color).map((s) => s.number))
     const span = Math.max(0, Number(add.value.to) - Number(add.value.from))
-    add.value.from = max + 1
-    add.value.to = max + 1 + span
+    add.value.sizes = {}
+    add.value.from = nextFree(color)
+    add.value.to = add.value.from + span
   },
 )
+
+// Change a size right in the list.
+async function setSize(s, select) {
+  const size = select.value
+  try {
+    await act((api) => api.updateSinglets([s.id], { size: size || null }))
+    toast(`${s.color}${s.number} is now ${size ? `size ${size}` : 'no size'}`)
+  } catch {
+    select.value = s.size ?? '' // didn't save: show what's really stored
+  }
+}
 </script>
 
 <template>
@@ -100,11 +124,17 @@ watch(
           <button class="link small" @click="startAdd(g.code)">Add</button>
         </header>
         <table v-if="g.shown.length">
-          <thead><tr><th class="cn">#</th><th class="z">Size</th><th>Assigned to</th><th class="st"></th></tr></thead>
+          <thead><tr><th class="cn">ID</th><th class="z">Size</th><th>Assigned to</th><th class="st"></th></tr></thead>
           <tbody>
             <tr v-for="s in g.shown" :key="s.id" :class="status(s)" tabindex="0" @click="openSinglet = s.id" @keydown.enter="openSinglet = s.id">
-              <td class="cn mono">{{ s.number }}</td>
-              <td class="z mono">{{ s.size }}</td>
+              <td class="cn mono">{{ s.color }}{{ s.number }}</td>
+              <td class="z" @click.stop @keydown.stop>
+                <select class="zsel" :value="s.size ?? ''" :aria-label="`Size of ${s.color}${s.number}`" @change="setSize(s, $event.target)">
+                  <option value="">–</option>
+                  <option v-if="s.size && !SIZES.includes(s.size)" :value="s.size">{{ s.size }}</option>
+                  <option v-for="z in SIZES" :key="z" :value="z">{{ z }}</option>
+                </select>
+              </td>
               <td class="who">{{ who(s) || 'free' }}</td>
               <td class="st"><span v-if="s.is_out" class="outmark">OUT</span></td>
             </tr>
@@ -117,7 +147,7 @@ watch(
     <SingletDialog v-if="openSinglet" :singlet-id="openSinglet" @close="openSinglet = null" @open-wrestler="(id) => ((openSinglet = null), (openWrestler = id))" />
     <WrestlerDialog v-if="openWrestler !== undefined" :wrestler-id="openWrestler" @close="openWrestler = undefined" />
 
-    <Modal v-if="adding" title="Add singlets" @close="adding = false">
+    <Modal v-if="adding" title="Add singlets" wide @close="adding = false">
       <form @submit.prevent="addRange">
         <div class="field">
           <label>Color</label>
@@ -135,18 +165,32 @@ watch(
             <input id="a-to" v-model.number="add.to" type="number" min="1" max="9999" inputmode="numeric" />
           </div>
         </div>
-        <div class="field">
-          <label for="a-size">Size (optional, for all of these)</label>
-          <select id="a-size" v-model="add.size">
-            <option value="">Not set</option>
-            <option v-for="z in SIZES" :key="z" :value="z">{{ z }}</option>
-          </select>
-        </div>
-        <p class="hint">
-          <template v-if="preview.length">Adds {{ preview.length }}: <span class="mono">{{ preview[0].color }}{{ preview[0].number }}</span>{{ preview.length > 1 ? ' to ' : '' }}<span v-if="preview.length > 1" class="mono">{{ preview.at(-1).color }}{{ preview.at(-1).number }}</span>. Numbers that already exist are skipped. Sizes can be set one at a time later.</template>
-          <template v-else>Nothing to add: those numbers already exist or the range isn't valid.</template>
-        </p>
-        <button class="primary" :disabled="busy || !preview.length">Add {{ preview.length || '' }}</button>
+        <div v-if="tooMany" class="banner bad">That's a lot. Add up to 200 at a time.</div>
+        <template v-else-if="preview.length">
+          <div class="sizehead">
+            <label>Sizes</label>
+            <span class="spacer" />
+            <span class="hint">Set all to</span>
+            <span class="sizes">
+              <button v-for="z in SIZES" :key="z" type="button" class="zb" @click="setAll(z)">{{ z }}</button>
+            </span>
+          </div>
+          <div class="sizelist">
+            <div v-for="r in preview" :key="r.number" class="srow">
+              <span class="mono sid">{{ r.color }}{{ r.number }}</span>
+              <span class="sizes">
+                <button v-for="z in SIZES" :key="z" type="button" class="zb" :class="{ on: r.size === z }" :aria-pressed="r.size === z" @click="setOne(r.number, z)">{{ z }}</button>
+              </span>
+            </div>
+          </div>
+          <p class="hint">
+            Adds {{ preview.length }}: <span class="mono">{{ preview[0].color }}{{ preview[0].number }}</span><template v-if="preview.length > 1"> to <span class="mono">{{ preview.at(-1).color }}{{ preview.at(-1).number }}</span></template>.
+            <template v-if="unsized"> {{ unsized }} without a size; you can set those later on the Rack.</template>
+            Numbers that already exist are skipped.
+          </p>
+        </template>
+        <p v-else class="hint">Nothing to add: those numbers already exist or the range isn't valid.</p>
+        <button class="primary" :disabled="busy || !preview.length || tooMany">Add {{ preview.length || '' }} singlet{{ preview.length === 1 ? '' : 's' }}</button>
       </form>
     </Modal>
   </div>
@@ -165,15 +209,30 @@ watch(
 table { border-left: 1px solid var(--rule); border-right: 1px solid var(--rule); }
 th { padding: 0.3rem 0.5rem; }
 td { padding: 0.32rem 0.5rem; }
-.cn { width: 3rem; text-align: right; }
+.cn { width: 3.6rem; }
 td.cn { font-weight: 600; font-size: 1rem; }
-.z { width: 3.4rem; }
-td.z { color: var(--muted); font-size: 0.85rem; }
+.z { width: 4.4rem; }
+td.z { padding-top: 0.15rem; padding-bottom: 0.15rem; }
+.zsel { width: 100%; padding: 0.15rem 0.2rem; font-family: var(--font-mono); font-size: 0.85rem; border-color: transparent; background: transparent; cursor: pointer; }
+.zsel:hover { border-color: var(--field); background: var(--bg); }
+
+.sizehead { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.3rem; }
+.sizehead label { margin: 0; }
+.sizelist { max-height: 40vh; overflow-y: auto; border: 1px solid var(--rule); margin-bottom: 0.6rem; }
+.srow { display: flex; align-items: center; gap: 0.75rem; padding: 0.3rem 0.5rem; border-bottom: 1px solid var(--rule); }
+.srow:last-child { border-bottom: 0; }
+.srow:nth-child(even) { background: var(--zebra); }
+.sid { width: 3.2rem; font-weight: 600; }
+.sizes { display: inline-flex; }
+.zb { min-width: 2.6rem; padding: 0.25rem 0.3rem; border-radius: 0; margin-left: -1px; font-family: var(--font-mono); font-size: 0.85rem; font-weight: 500; border-color: var(--field); }
+.zb:first-child { margin-left: 0; }
+.zb.on { background: var(--ink); border-color: var(--ink); color: #fff; position: relative; z-index: 1; }
+.zb.on:hover:not(:disabled) { background: var(--ink-2); }
 .st { width: 3rem; text-align: right; }
 .who { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 0; }
 tbody tr { cursor: pointer; }
 tbody tr:nth-child(even) td { background: var(--zebra); }
-tbody tr:hover td { background: var(--red-tint); }
+@media (hover: hover) { tbody tr:hover td { background: var(--red-tint); } }
 tr.rack .who { color: var(--good); font-style: italic; }
 tr.out td { background: var(--paper-3) !important; }
 .outmark { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.05em; background: var(--ink); color: #fff; padding: 0.05rem 0.3rem; }
@@ -181,5 +240,10 @@ tr.out td { background: var(--paper-3) !important; }
 
 @media (max-width: 1000px) {
   .ledgers { grid-template-columns: 1fr; }
+}
+@media (max-width: 720px) {
+  .srow { gap: 0.4rem; padding: 0.3rem; }
+  .sid { width: 2.8rem; }
+  .zb { min-width: 0; width: 2.35rem; padding: 0.3rem 0; font-size: 0.8rem; }
 }
 </style>
